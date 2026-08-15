@@ -91,6 +91,24 @@ export async function getMatchIds(
   return riotFetch<string[]>(anyUrl);
 }
 
+export interface PerkStyleSelection {
+  perk: number;
+  var1: number;
+  var2: number;
+  var3: number;
+}
+
+export interface PerkStyle {
+  description: string;
+  style: number;
+  selections: PerkStyleSelection[];
+}
+
+export interface Perks {
+  statPerks: { offense: number; flex: number; defense: number };
+  styles: PerkStyle[];
+}
+
 export interface MatchParticipant {
   puuid: string;
   riotIdGameName: string;
@@ -104,18 +122,39 @@ export interface MatchParticipant {
   kills: number;
   deaths: number;
   assists: number;
+  champLevel: number;
+  totalMinionsKilled: number;
+  neutralMinionsKilled: number;
+  goldEarned: number;
+  totalDamageDealtToChampions: number;
+  totalDamageTaken: number;
+  damageDealtToTurrets: number;
+  visionScore: number;
+  wardsPlaced: number;
+  wardsKilled: number;
+  item0: number;
+  item1: number;
+  item2: number;
+  item3: number;
+  item4: number;
+  item5: number;
+  item6: number;
+  summoner1Id: number;
+  summoner2Id: number;
+  perks: Perks;
 }
 
 export interface MatchInfo {
   gameId: number;
   gameDuration: number;
   gameCreation: number;
+  gameMode: string;
   queueId: number;
   participants: MatchParticipant[];
 }
 
 export interface MatchDto {
-  metadata: { matchId: string };
+  metadata: { matchId: string; participants: string[] };
   info: MatchInfo;
 }
 
@@ -123,6 +162,52 @@ export async function getMatch(platform: string, matchId: string): Promise<Match
   const continent = continentFor(platform);
   const url = `https://${continent}.api.riotgames.com/lol/match/v5/matches/${matchId}`;
   return riotFetch<MatchDto>(url);
+}
+
+export interface TimelineEvent {
+  type: string;
+  timestamp: number;
+  creatorId?: number;
+  wardType?: string;
+  position?: { x: number; y: number };
+  participantId?: number;
+  itemId?: number;
+}
+
+export interface TimelineFrame {
+  timestamp: number;
+  events: TimelineEvent[];
+}
+
+export interface MatchTimelineDto {
+  metadata: { matchId: string; participants: string[] };
+  info: { frameInterval: number; frames: TimelineFrame[] };
+}
+
+export async function getMatchTimeline(
+  platform: string,
+  matchId: string
+): Promise<MatchTimelineDto> {
+  const continent = continentFor(platform);
+  const url = `https://${continent}.api.riotgames.com/lol/match/v5/matches/${matchId}/timeline`;
+  return riotFetch<MatchTimelineDto>(url);
+}
+
+export interface LeagueEntry {
+  queueType: string;
+  tier: string;
+  rank: string;
+  leaguePoints: number;
+  wins: number;
+  losses: number;
+}
+
+export async function getLeagueEntries(
+  platform: string,
+  puuid: string
+): Promise<LeagueEntry[]> {
+  const url = `https://${platform}.api.riotgames.com/lol/league/v4/entries/by-puuid/${puuid}`;
+  return riotFetch<LeagueEntry[]>(url);
 }
 
 async function mapWithConcurrency<T, R>(

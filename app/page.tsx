@@ -1,28 +1,33 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { SearchForm, type SearchValues } from "./components/SearchForm";
 import { MatchCard } from "./components/MatchCard";
 import { ProfileSummary } from "./components/ProfileSummary";
 import { WardIcon } from "./components/WardIcon";
 import type { MatchWardStats, ProfileStats } from "@/lib/wards";
-import type { RiotAccount } from "@/lib/riot";
+import type { RiotAccount, LeagueEntry } from "@/lib/riot";
 
 interface LookupResponse {
   account: RiotAccount;
   matches: MatchWardStats[];
   profile: ProfileStats;
+  soloRank: LeagueEntry | null;
+  ddragonVersion: string;
 }
 
 export default function Home() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<LookupResponse | null>(null);
+  const [platform, setPlatform] = useState<string>("euw1");
 
   async function handleSearch(values: SearchValues) {
     setLoading(true);
     setError(null);
     setData(null);
+    setPlatform(values.platform);
     try {
       const res = await fetch("/api/lookup", {
         method: "POST",
@@ -54,6 +59,12 @@ export default function Home() {
           <br className="hidden sm:block" />
           Spoiler : c&apos;est probablement toi.
         </p>
+        <Link
+          href="/classement"
+          className="text-sm text-pink-soft hover:text-pink underline underline-offset-4"
+        >
+          Voir le classement des joueurs déjà tracés →
+        </Link>
       </header>
 
       <SearchForm onSearch={handleSearch} loading={loading} />
@@ -72,12 +83,18 @@ export default function Home() {
       )}
 
       {data && (
-        <section className="w-full max-w-2xl flex flex-col gap-6">
-          <ProfileSummary account={data.account} profile={data.profile} />
+        <section className="w-full max-w-4xl flex flex-col gap-6">
+          <ProfileSummary account={data.account} profile={data.profile} soloRank={data.soloRank} />
           <div className="flex flex-col gap-3">
             <h3 className="font-display text-lg text-muted px-1">Dernières games</h3>
             {data.matches.map((m) => (
-              <MatchCard key={m.matchId} match={m} />
+              <MatchCard
+                key={m.matchId}
+                match={m}
+                platform={platform}
+                targetPuuid={data.account.puuid}
+                ddragonVersion={data.ddragonVersion}
+              />
             ))}
           </div>
         </section>

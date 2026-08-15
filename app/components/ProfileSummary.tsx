@@ -1,13 +1,16 @@
 import type { ProfileStats } from "@/lib/wards";
-import type { RiotAccount } from "@/lib/riot";
+import type { RiotAccount, LeagueEntry } from "@/lib/riot";
+import { formatRank, tierColor } from "@/lib/elo";
 import { WardIcon } from "./WardIcon";
 
 export function ProfileSummary({
   account,
   profile,
+  soloRank,
 }: {
   account: RiotAccount;
   profile: ProfileStats;
+  soloRank: LeagueEntry | null;
 }) {
   return (
     <div className="panel rounded-2xl p-5 sm:p-7 w-full">
@@ -24,6 +27,30 @@ export function ProfileSummary({
           </h2>
           <p className="text-sm text-foreground/80 mt-1 max-w-xl">{profile.badge.description}</p>
         </div>
+        {soloRank ? (
+          <div
+            className="shrink-0 rounded-xl border px-4 py-2.5 text-center mx-auto sm:mx-0"
+            style={{
+              borderColor: `${tierColor(soloRank.tier)}66`,
+              background: `${tierColor(soloRank.tier)}14`,
+            }}
+          >
+            <div
+              className="font-display text-base font-semibold whitespace-nowrap"
+              style={{ color: tierColor(soloRank.tier) }}
+            >
+              {formatRank(soloRank.tier, soloRank.rank, soloRank.leaguePoints)}
+            </div>
+            <div className="text-[11px] text-muted mt-0.5">
+              {soloRank.wins}V / {soloRank.losses}D ·{" "}
+              {Math.round((soloRank.wins / (soloRank.wins + soloRank.losses)) * 100)}% WR
+            </div>
+          </div>
+        ) : (
+          <div className="shrink-0 rounded-xl border border-panel-border px-4 py-2.5 text-center text-xs text-muted mx-auto sm:mx-0">
+            Non classé (solo/duo)
+          </div>
+        )}
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6">

@@ -3,7 +3,8 @@
 Un site un peu fun sur le thème de la pink ward (Control Ward) de League of Legends.
 Tape un Riot ID et le site va chercher les dernières games sur l'API Riot pour comparer
 le nombre de pink wards achetées par le joueur par rapport au reste de son équipe, avec
-un profil récapitulatif et des badges.
+un profil récapitulatif, des badges, l'elo classé, le détail complet de chaque game, la
+chronologie d'achat des wards, et un classement maison des joueurs déjà recherchés.
 
 ## 1. Récupérer une clé API Riot
 
@@ -36,35 +37,67 @@ npm install
 npm run dev
 ```
 
-Ouvre [http://localhost:3000](http://localhost:3000), tape un pseudo + tag (ex: `Faker#KR1`)
+Ouvre [http://localhost:3000](http://localhost:3000), tape un pseudo + tag (ex: `Chovy#KR1`)
 et choisis la bonne région.
 
 ## Comment ça marche
 
-- `lib/riot.ts` — appels à l'API Riot (Account-v1 pour résoudre le Riot ID en PUUID,
-  Match-v5 pour la liste de games et le détail de chaque match).
+- `lib/riot.ts` — appels à l'API Riot : Account-v1 (Riot ID → PUUID), Match-v5 (liste de
+  games, détail de chaque match), Match-v5 Timeline (events détaillés minute par minute),
+  League-v4 (elo/rang classé).
 - `lib/wards.ts` — calcule, pour chaque game, le nombre de control wards achetées par le
   joueur (`visionWardsBoughtInGame`, champ natif fourni par Riot) comparé aux coéquipiers,
-  et génère les badges/quips fun côté profil.
-- `app/api/lookup/route.ts` — route serveur qui orchestre les appels Riot et renvoie les
-  stats agrégées au client.
-- `app/page.tsx` + `app/components/*` — UI thème "pink ward" (recherche, cartes de match,
-  résumé de profil).
+  construit le scoreboard complet des 10 joueurs, et génère les badges/quips fun.
+- `lib/ddragon.ts` — helpers pour les assets Data Dragon (icônes de champion/item/sort,
+  version courante mise en cache).
+- `lib/elo.ts` — libellés et couleurs de tier (Fer → Challenger).
+- `lib/db.ts` — petite base SQLite locale (module natif `node:sqlite` de Node, aucune
+  dépendance externe) qui alimente le classement maison.
+- `app/api/lookup/route.ts` — route principale : orchestre les appels Riot, calcule les
+  stats, enregistre le profil dans la DB du classement.
+- `app/api/ward-purchases/route.ts` — récupère à la demande (au clic sur "voir le détail")
+  la timeline d'une game et en extrait les achats de control ward (`ITEM_PURCHASED`, item
+  2055) avec leur minute exacte.
+- `app/page.tsx` + `app/components/*` — UI thème "pink ward" (recherche, cartes de match
+  dépliables avec scoreboard complet, chronologie d'achat, résumé de profil avec elo).
+- `app/classement/page.tsx` — classement des joueurs déjà recherchés sur le site, trié par
+  moyenne de pink wards.
 
 Par défaut, le site analyse les **10 dernières games classées** (fallback sur les games
 normales si aucune game classée n'est trouvée).
 
+### Pourquoi pas une carte avec l'emplacement des wards ?
+
+On a essayé. Les events `WARD_PLACED` de la Match Timeline API ne contiennent **aucune
+coordonnée** (`creatorId`, `wardType`, `timestamp` seulement) — contrairement aux kills et
+objectifs, qui eux ont bien une `position`. C'est une limitation connue de l'API officielle
+Riot (aucun outil, même op.gg/u.gg, n'affiche de heatmap de wards pour cette raison). On a
+donc remplacé l'idée de carte par une **chronologie d'achat** (à quelle minute chaque pink
+ward a été achetée), construite à partir des events `ITEM_PURCHASED`, qui eux ont bien un
+timestamp fiable.
+
 ## Limites connues
 
-- Rate limit de la clé de dev Riot : 20 req/s et 100 req/2min. Une recherche consomme
-  ~11 requêtes (1 pour la liste de matchs + 10 détails de match), donc largement dans les
-  clous pour un usage perso, mais évite de spammer les recherches en boucle.
+- Rate limit de la clé de dev Riot : 20 req/s et 100 req/2min. Une recherche complète
+  consomme environ 22 requêtes (liste de matchs + 10 détails de match + elo + version
+  ddragon), donc largement dans les clous pour un usage perso, mais évite de spammer les
+  recherches en boucle. Le détail par game (scoreboard + chronologie) est chargé à la
+  demande pour ne pas alourdir la recherche initiale.
 - Le mapping région → routing continent couvre les régions les plus courantes (EUW, EUNE,
   NA, KR, etc.). Riot modifie parfois ce routing pour certaines régions SEA (OCE, PH, SG...),
   à vérifier sur la [doc officielle](https://developer.riotgames.com/docs/lol#routing-values)
   si une région ne fonctionne pas.
+- Le classement (`/classement`) n'est **pas un vrai classement mondial** — Riot n'expose
+  aucune API de ce genre. C'est juste la liste des joueurs déjà recherchés sur cette
+  instance du site, stockée dans `data/leaderboard.db` (fichier local, non versionné). Un
+  joueur doit avoir au moins 3 games analysées pour y apparaître.
+- Les icônes de champion/item/sort viennent de Data Dragon (CDN officiel Riot, utilisation
+  prévue pour les fan sites). Quelques champions ont un id Data Dragon différent de leur nom
+  API (ex: Wukong → MonkeyKing) — la liste des cas connus est dans `lib/ddragon.ts`; si une
+  icône manque pour un nouveau champion, c'est probablement un id à ajouter à cette liste.
 - Projet fan-made, non affilié à Riot Games.
 
 ## Stack
 
-Next.js (App Router) + TypeScript + Tailwind CSS v4.
+Next.js (App Router) + TypeScript + Tailwind CSS v4 + `node:sqlite` (module natif Node,
+pas de dépendance de base de données externe).

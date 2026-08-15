@@ -4,38 +4,62 @@
 
 Site fun pour joueurs League of Legends : on tape un Riot ID, le site va chercher les
 dernières games sur l'API Riot et compare le nombre de pink wards (control wards)
-achetées par le joueur par rapport au reste de son équipe. Thème visuel calqué sur le
-look de la pink ward en jeu (glow magenta, fond violet-nuit, accents dorés).
+achetées par le joueur par rapport au reste de son équipe. Affiche aussi le détail complet
+de chaque game (scoreboard 10 joueurs, chronologie d'achat des wards), l'elo classé, et un
+classement maison des joueurs déjà recherchés. Thème visuel calqué sur le look de la pink
+ward en jeu (glow magenta, fond violet-nuit, accents dorés).
 
 ## Stack
 
-Next.js 16 (App Router, Turbopack) + TypeScript + Tailwind CSS v4. Pas de base de
-données — tout est calculé à la volée à chaque recherche via l'API Riot.
+Next.js 16 (App Router, Turbopack) + TypeScript + Tailwind CSS v4 + `node:sqlite` (module
+natif de Node, pas de dépendance DB externe).
 
 ## Architecture
 
 - `lib/regions.ts` — table des régions/plateformes LoL (EUW, NA, KR...) et leur continent
   de routing (europe/americas/asia), utilisée à la fois côté client (select) et serveur.
-- `lib/riot.ts` — client API Riot côté serveur uniquement (Account-v1 pour résoudre le
-  Riot ID en PUUID, Match-v5 pour lister les matchs et récupérer le détail de chacun).
+- `lib/riot.ts` — client API Riot côté serveur uniquement : Account-v1 (Riot ID → PUUID),
+  Match-v5 (liste + détail de match), Match-v5 Timeline (events), League-v4 (elo/rang).
   Clé lue depuis `process.env.RIOT_API_KEY`, jamais exposée au client.
 - `lib/wards.ts` — logique métier : agrège les stats de wards par match et par profil,
-  génère les badges et vannes (`quip`) affichés dans l'UI.
-- `app/api/lookup/route.ts` — seule route API. Orchestre `lib/riot.ts` + `lib/wards.ts`,
-  renvoie le JSON consommé par le client.
-- `app/page.tsx` + `app/components/*` — UI (formulaire de recherche, cartes de match,
-  résumé de profil, icône de ward en SVG).
+  construit le scoreboard complet (`ScoreboardParticipant`, 10 joueurs par game), génère
+  les badges et vannes (`quip`) affichés dans l'UI.
+- `lib/ddragon.ts` — helpers Data Dragon : version courante (fetch + cache 1h), URLs
+  d'icônes champion/item/sort d'invocateur, table d'overrides pour les champions dont le
+  nom API diverge de l'id Data Dragon (ex: Wukong → MonkeyKing), noms d'arbres de runes.
+- `lib/elo.ts` — libellés français et couleurs par tier (Fer → Challenger).
+- `lib/db.ts` — DB SQLite locale (`node:sqlite`, fichier `data/leaderboard.db`, non
+  versionné) qui alimente le classement maison ; upsert à chaque recherche.
+- `lib/format.ts` — formatage partagé (durée de game, "il y a X jours").
+- `app/api/lookup/route.ts` — route principale : orchestre Riot + calcule les stats +
+  upsert dans la DB du classement. Renvoie aussi `soloRank` et `ddragonVersion`.
+- `app/api/ward-purchases/route.ts` — chargé à la demande (au clic sur "voir le détail"
+  d'une game) : fetch la timeline de ce match, extrait les `ITEM_PURCHASED` pour l'item
+  2055 (control ward) du joueur ciblé, avec leur minute exacte.
+- `app/page.tsx` + `app/components/*` — UI (recherche, `MatchCard` dépliable avec
+  scoreboard + `WardTimeline`, `ProfileSummary` avec badge elo).
+- `app/classement/page.tsx` — server component qui lit `lib/db.ts` directement.
 
-## Fait clé sur les données
+## Faits clés sur les données Riot
 
-Le nombre de control wards achetées est lu directement depuis le champ natif
-`visionWardsBoughtInGame` du `ParticipantDto` de Match-v5 — pas besoin d'appeler
-l'API Timeline ni de parser les events `ITEM_PURCHASED` pour l'item 2055. Ça simplifie
-beaucoup l'implémentation et réduit le nombre d'appels API (1 requête liste + 1 requête
-par match, pas de requêtes timeline en plus).
-
-Par défaut on analyse les 10 dernières games classées solo/duo (queue 420), avec fallback
-sur les games normales si aucune game classée n'est trouvée.
+- Le nombre de control wards achetées vient directement du champ natif
+  `visionWardsBoughtInGame` du `ParticipantDto` de Match-v5 — pas besoin de la Timeline
+  pour ça. Réduit fortement le nombre d'appels API pour la recherche initiale.
+- **Il n'existe aucune coordonnée de placement de ward dans l'API Riot.** Les events
+  `WARD_PLACED` de la Timeline n'ont que `creatorId`/`wardType`/`timestamp`, jamais de
+  `position` (contrairement à `CHAMPION_KILL`, `BUILDING_KILL`, etc. qui en ont une). Une
+  carte des wards posées n'est donc pas réalisable avec l'API officielle — c'est pour ça
+  qu'on a une "chronologie d'achat" (basée sur `ITEM_PURCHASED`, item 2055) plutôt qu'une
+  carte. Ne pas retenter une carte de placement sans une source de données différente.
+- Riot n'expose aucun classement/leaderboard de stats custom (comme les pink wards) — le
+  classement du site est donc "maison" (SQLite local alimenté par l'usage réel), pas un
+  vrai classement mondial. Voir `app/classement/page.tsx` pour le disclaimer affiché.
+- Par défaut on analyse les 10 dernières games classées solo/duo (queue 420), avec fallback
+  sur les games normales si aucune game classée n'est trouvée.
+- Une recherche complète = ~22 requêtes Riot (1 compte + 1 liste + 10 matchs + 1 elo + 1
+  version ddragon), dans les clous d'une clé de dev perso (20 req/s, 100 req/2min). Le
+  détail par game (scoreboard + timeline) est volontairement chargé à la demande (au clic),
+  pas en bloc, pour ne pas alourdir la recherche initiale.
 
 ## Environnement de dev (WSL)
 
@@ -45,6 +69,14 @@ Node est donc installé nativement via `nvm` (`~/.nvm`), avec `nvm use default -
 ajouté à la fin de `~/.bashrc` pour que `node`/`npm` pointent automatiquement vers la
 version nvm dans un nouveau terminal, plutôt que vers le node Windows.
 
+`@types/node` est aligné sur `^24` (au lieu du `^20` par défaut du template) spécifiquement
+pour avoir les types de `node:sqlite`, absents avant `@types/node@22`.
+
+Pour les captures d'écran (Playwright), Chromium a besoin de `libnspr4`/`libnss3`/
+`libasound2` qui ne sont pas installés et qu'on ne peut pas `apt install` sans sudo. On les
+récupère avec `apt-get download` (fonctionne sans root) puis on les extrait avec
+`dpkg-deb -x` dans un dossier local, et on pointe `LD_LIBRARY_PATH` dessus.
+
 ## Conventions
 
 - Toute l'UI et les textes fun (quips, badges) sont en français, ton familier/second degré
@@ -52,6 +84,8 @@ version nvm dans un nouveau terminal, plutôt que vers le node Windows.
 - Palette et tokens du thème définis dans `app/globals.css` via `@theme inline`
   (`--color-pink`, `--color-gold`, etc.) — réutiliser ces tokens plutôt que des couleurs
   Tailwind par défaut pour rester cohérent avec la DA "pink ward".
+- Icônes Data Dragon chargées en `<img>` brut (pas `next/image`) avec `onError` en fallback
+  pour les ids de champion inconnus — pas besoin de configurer `remotePatterns`.
 - La clé Riot API perso expire toutes les 24h — voir `README.md` pour la régénérer.
 
 ## À tenir à jour

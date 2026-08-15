@@ -8,17 +8,46 @@ export interface TeammateWardStat {
   isSearchedPlayer: boolean;
 }
 
+export interface ScoreboardParticipant {
+  puuid: string;
+  displayName: string;
+  championName: string;
+  teamId: number;
+  teamPosition: string;
+  win: boolean;
+  isSearchedPlayer: boolean;
+  kills: number;
+  deaths: number;
+  assists: number;
+  champLevel: number;
+  cs: number;
+  goldEarned: number;
+  damageDealtToChampions: number;
+  damageTaken: number;
+  visionScore: number;
+  wardsPlaced: number;
+  wardsKilled: number;
+  controlWardsBought: number;
+  items: number[];
+  summoner1Id: number;
+  summoner2Id: number;
+  primaryRuneTree?: number;
+  secondaryRuneTree?: number;
+}
+
 export interface MatchWardStats {
   matchId: string;
   win: boolean;
   gameDuration: number;
   gameCreation: number;
+  gameMode: string;
   championName: string;
   playerWards: number;
   teamAvgOthers: number;
   teamRank: number;
   teamSize: number;
   team: TeammateWardStat[];
+  participants: ScoreboardParticipant[];
   quip: string;
 }
 
@@ -37,6 +66,39 @@ function displayName(p: MatchParticipant): string {
     return p.riotIdTagline ? `${p.riotIdGameName}#${p.riotIdTagline}` : p.riotIdGameName;
   }
   return p.summonerName || "Invocateur inconnu";
+}
+
+function toScoreboardParticipant(p: MatchParticipant, targetPuuid: string): ScoreboardParticipant {
+  const styles = p.perks?.styles ?? [];
+  const primary = styles.find((s) => s.description === "primaryStyle");
+  const secondary = styles.find((s) => s.description === "subStyle");
+
+  return {
+    puuid: p.puuid,
+    displayName: displayName(p),
+    championName: p.championName,
+    teamId: p.teamId,
+    teamPosition: p.teamPosition,
+    win: p.win,
+    isSearchedPlayer: p.puuid === targetPuuid,
+    kills: p.kills,
+    deaths: p.deaths,
+    assists: p.assists,
+    champLevel: p.champLevel,
+    cs: (p.totalMinionsKilled ?? 0) + (p.neutralMinionsKilled ?? 0),
+    goldEarned: p.goldEarned,
+    damageDealtToChampions: p.totalDamageDealtToChampions,
+    damageTaken: p.totalDamageTaken,
+    visionScore: p.visionScore,
+    wardsPlaced: p.wardsPlaced,
+    wardsKilled: p.wardsKilled,
+    controlWardsBought: p.visionWardsBoughtInGame ?? 0,
+    items: [p.item0, p.item1, p.item2, p.item3, p.item4, p.item5, p.item6],
+    summoner1Id: p.summoner1Id,
+    summoner2Id: p.summoner2Id,
+    primaryRuneTree: primary?.style,
+    secondaryRuneTree: secondary?.style,
+  };
 }
 
 const QUIPS = {
@@ -100,17 +162,24 @@ export function computeMatchStats(match: MatchDto, targetPuuid: string, seed: nu
     quip = pick(QUIPS.aboveAvg, seed);
   }
 
+  const participants = match.info.participants
+    .slice()
+    .sort((a, b) => a.teamId - b.teamId)
+    .map((p) => toScoreboardParticipant(p, targetPuuid));
+
   return {
     matchId: match.metadata.matchId,
     win: target.win,
     gameDuration: match.info.gameDuration,
     gameCreation: match.info.gameCreation,
+    gameMode: match.info.gameMode,
     championName: target.championName,
     playerWards,
     teamAvgOthers,
     teamRank,
     teamSize: team.length,
     team,
+    participants,
     quip,
   };
 }
