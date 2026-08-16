@@ -8,8 +8,8 @@ import {
 } from "./riot";
 import { displayName } from "./wards";
 
-const MATCH_HISTORY_DEPTH = 100;
-const MAX_COMMON_MATCHES = 20;
+const MATCH_HISTORY_DEPTH = 50;
+const MAX_COMMON_MATCHES = 15;
 
 export interface SquadPlayerInput {
   gameName: string;
@@ -91,7 +91,7 @@ export async function lookupSquad(
   }
 
   const puuids = accounts.map((a) => a.puuid);
-  const histories = await mapWithConcurrency(puuids, 3, (puuid) =>
+  const histories = await mapWithConcurrency(puuids, 2, (puuid) =>
     getRecentMatchIds(platform, puuid, MATCH_HISTORY_DEPTH)
   );
 
@@ -109,7 +109,7 @@ export async function lookupSquad(
     .sort((a, b) => matchIdSortKey(b) - matchIdSortKey(a))
     .slice(0, MAX_COMMON_MATCHES);
 
-  const matchDtos = await mapWithConcurrency(commonToFetch, 3, (id) => getMatch(platform, id));
+  const matchDtos = await mapWithConcurrency(commonToFetch, 2, (id) => getMatch(platform, id));
 
   const matches: SquadMatchStats[] = [];
   for (const match of matchDtos) {
