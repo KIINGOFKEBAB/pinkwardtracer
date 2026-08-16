@@ -31,14 +31,24 @@ natif de Node, pas de dépendance DB externe).
 - `lib/db.ts` — DB SQLite locale (`node:sqlite`, fichier `data/leaderboard.db`, non
   versionné) qui alimente le classement maison ; upsert à chaque recherche.
 - `lib/format.ts` — formatage partagé (durée de game, "il y a X jours").
-- `app/api/lookup/route.ts` — route principale : orchestre Riot + calcule les stats +
-  upsert dans la DB du classement. Renvoie aussi `soloRank` et `ddragonVersion`.
-- `app/api/ward-purchases/route.ts` — chargé à la demande (au clic sur "voir le détail"
-  d'une game) : fetch la timeline de ce match, extrait les `ITEM_PURCHASED` pour l'item
-  2055 (control ward) du joueur ciblé, avec leur minute exacte.
-- `app/page.tsx` + `app/components/*` — UI (recherche, `MatchCard` dépliable avec
-  scoreboard + `WardTimeline`, `ProfileSummary` avec badge elo).
-- `app/classement/page.tsx` — server component qui lit `lib/db.ts` directement.
+- `lib/lookup.ts` — `lookupPlayer()` : orchestre Riot (compte, matchs, elo) + calcule les
+  stats + upsert dans la DB du classement. Appelé **directement côté serveur** (pas de
+  route API) depuis la page de profil.
+- `app/profil/[platform]/[gameName]/[tagLine]/page.tsx` — page dédiée par profil (server
+  component async, appelle `lookupPlayer()` directement, gère l'erreur inline si le compte
+  est introuvable). `loading.tsx` à côté pour le fallback Suspense pendant le chargement.
+  C'est la cible de redirection du formulaire de recherche (`router.push` côté client).
+- `app/api/ward-purchases/route.ts` — seule route API restante, chargée à la demande (au
+  clic sur "voir le détail" d'une game, depuis le client component `WardTimeline`) : fetch
+  la timeline de ce match, extrait les `ITEM_PURCHASED` pour l'item 2055 (control ward) du
+  joueur ciblé, avec leur minute exacte.
+- `app/page.tsx` — accueil minimal : juste le hero + `SearchForm`, aucune donnée chargée
+  ici (le formulaire redirige vers `/profil/...`).
+- `app/components/*` — `SearchForm` (navigue lui-même via `useRouter`, pas de callback
+  `onSearch` du parent), `MatchCard` dépliable avec scoreboard + `WardTimeline`,
+  `ProfileSummary` avec badge elo.
+- `app/classement/page.tsx` — server component qui lit `lib/db.ts` directement, chaque
+  ligne renvoie vers `/profil/...`.
 
 ## Faits clés sur les données Riot
 

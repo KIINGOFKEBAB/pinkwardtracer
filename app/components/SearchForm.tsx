@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { PLATFORMS, type PlatformValue } from "@/lib/regions";
 
 export interface SearchValues {
@@ -9,21 +10,22 @@ export interface SearchValues {
   platform: PlatformValue;
 }
 
-export function SearchForm({
-  onSearch,
-  loading,
-}: {
-  onSearch: (values: SearchValues) => void;
-  loading: boolean;
-}) {
-  const [gameName, setGameName] = useState("");
-  const [tagLine, setTagLine] = useState("");
-  const [platform, setPlatform] = useState<PlatformValue>("euw1");
+export function SearchForm({ defaultValues }: { defaultValues?: SearchValues }) {
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+  const [gameName, setGameName] = useState(defaultValues?.gameName ?? "");
+  const [tagLine, setTagLine] = useState(defaultValues?.tagLine ?? "");
+  const [platform, setPlatform] = useState<PlatformValue>(defaultValues?.platform ?? "euw1");
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!gameName.trim() || !tagLine.trim()) return;
-    onSearch({ gameName: gameName.trim(), tagLine: tagLine.trim().replace(/^#/, ""), platform });
+    const g = gameName.trim();
+    const t = tagLine.trim().replace(/^#/, "");
+    if (!g || !t) return;
+    const url = `/profil/${platform}/${encodeURIComponent(g)}/${encodeURIComponent(t)}`;
+    startTransition(() => {
+      router.push(url);
+    });
   }
 
   return (
@@ -59,10 +61,10 @@ export function SearchForm({
       </select>
       <button
         type="submit"
-        disabled={loading}
+        disabled={isPending}
         className="rounded-xl bg-pink hover:bg-pink-soft disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold px-6 py-3 transition-colors shadow-[0_0_20px_-4px_rgba(255,47,176,0.6)]"
       >
-        {loading ? "Analyse..." : "Traquer"}
+        {isPending ? "Analyse..." : "Traquer"}
       </button>
     </form>
   );

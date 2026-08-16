@@ -53,15 +53,20 @@ et choisis la bonne région.
 - `lib/elo.ts` — libellés et couleurs de tier (Fer → Challenger).
 - `lib/db.ts` — petite base SQLite locale (module natif `node:sqlite` de Node, aucune
   dépendance externe) qui alimente le classement maison.
-- `app/api/lookup/route.ts` — route principale : orchestre les appels Riot, calcule les
-  stats, enregistre le profil dans la DB du classement.
-- `app/api/ward-purchases/route.ts` — récupère à la demande (au clic sur "voir le détail")
-  la timeline d'une game et en extrait les achats de control ward (`ITEM_PURCHASED`, item
-  2055) avec leur minute exacte.
-- `app/page.tsx` + `app/components/*` — UI thème "pink ward" (recherche, cartes de match
-  dépliables avec scoreboard complet, chronologie d'achat, résumé de profil avec elo).
+- `lib/lookup.ts` — orchestre les appels Riot (compte, matchs, elo) et calcule les stats ;
+  appelé directement côté serveur, pas via une API HTTP.
+- `app/profil/[platform]/[gameName]/[tagLine]/page.tsx` — page dédiée par profil (server
+  component, données chargées via `lib/lookup.ts` au chargement de la page, pas de fetch
+  client). C'est là que la recherche redirige. URL partageable, ex:
+  `/profil/euw1/Faker/KR1`.
+- `app/api/ward-purchases/route.ts` — seule route API restante : récupère à la demande (au
+  clic sur "voir le détail") la timeline d'une game et en extrait les achats de control
+  ward (`ITEM_PURCHASED`, item 2055) avec leur minute exacte.
+- `app/page.tsx` + `app/components/*` — accueil (juste le formulaire de recherche, qui
+  redirige vers `/profil/...`) et composants partagés (cartes de match dépliables avec
+  scoreboard complet, chronologie d'achat, résumé de profil avec elo).
 - `app/classement/page.tsx` — classement des joueurs déjà recherchés sur le site, trié par
-  moyenne de pink wards.
+  moyenne de pink wards, chaque ligne renvoie vers la page de profil correspondante.
 
 Par défaut, le site analyse les **10 dernières games classées** (fallback sur les games
 normales si aucune game classée n'est trouvée).

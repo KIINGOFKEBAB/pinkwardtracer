@@ -59,8 +59,13 @@ export default function ClassementPage() {
                 <tr key={p.puuid} className="border-t border-panel-border">
                   <td className="py-2.5 px-3 text-muted tabular-nums">{i + 1}</td>
                   <td className="py-2.5 px-3">
-                    <span className="font-medium">{p.gameName}</span>
-                    <span className="text-muted">#{p.tagLine}</span>
+                    <Link
+                      href={`/profil/${p.platform}/${encodeURIComponent(p.gameName)}/${encodeURIComponent(p.tagLine)}`}
+                      className="hover:text-pink-soft"
+                    >
+                      <span className="font-medium">{p.gameName}</span>
+                      <span className="text-muted">#{p.tagLine}</span>
+                    </Link>
                     <span className="text-muted text-xs ml-1.5 uppercase">{p.platform}</span>
                   </td>
                   <td className="py-2.5 px-3 text-gold-bright">{p.badgeTitle}</td>
