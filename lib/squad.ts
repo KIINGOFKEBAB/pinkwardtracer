@@ -8,6 +8,7 @@ import {
 } from "./riot";
 import { displayName, toScoreboardParticipant, type ScoreboardParticipant } from "./wards";
 import { getDDragonVersion } from "./ddragon";
+import { getSquadCache, setSquadCache } from "./db";
 
 const MATCH_HISTORY_DEPTH = 50;
 const MAX_COMMON_MATCHES = 15;
@@ -202,4 +203,49 @@ export async function lookupSquad(
     },
     ddragonVersion,
   };
+}
+
+const SQUAD_CACHE_TTL_MS = 30 * 60 * 1000;
+
+function squadCacheKey(platform: string, players: SquadPlayerInput[]): string {
+  const normalized = players
+    .map((p) => `${p.gameName.trim().toLowerCase()}#${p.tagLine.trim().toLowerCase()}`)
+    .sort();
+  return `${platform}:${normalized.join("|")}`;
+}
+
+export interface CachedSquadResult extends SquadResult {
+  cachedAt: number;
+  fromCache: boolean;
+}
+
+/**
+ * Cached wrapper around lookupSquad() — same freshness/fallback semantics
+ * as getPlayerProfile() in lib/lookup.ts. The cache key is order-independent
+ * (sorted riot ids) so the same 5 accounts hit the same entry regardless of
+ * the order they were typed in.
+ */
+export async function getSquadProfile(
+  platform: string,
+  players: SquadPlayerInput[],
+  forceRefresh = false
+): Promise<CachedSquadResult> {
+  const key = squadCacheKey(platform, players);
+  const cached = getSquadCache<SquadResult>(key);
+
+  if (!forceRefresh && cached && Date.now() - cached.fetchedAt < SQUAD_CACHE_TTL_MS) {
+    return { ...cached.payload, cachedAt: cached.fetchedAt, fromCache: true };
+  }
+
+  try {
+    const result = await lookupSquad(platform, players);
+    const labels = result.accounts.map((a) => `${a.gameName}#${a.tagLine}`);
+    setSquadCache(key, platform, labels, result);
+    return { ...result, cachedAt: Date.now(), fromCache: false };
+  } catch (err) {
+    if (cached) {
+      return { ...cached.payload, cachedAt: cached.fetchedAt, fromCache: true };
+    }
+    throw err;
+  }
 }

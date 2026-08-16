@@ -1,9 +1,10 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { lookupSquad } from "@/lib/squad";
+import { getSquadProfile } from "@/lib/squad";
 import { RiotApiError } from "@/lib/riot";
 import { SquadMatchCard } from "@/app/components/SquadMatchCard";
 import { WardIcon } from "@/app/components/WardIcon";
+import { RefreshBar } from "@/app/components/RefreshBar";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,7 @@ export const metadata: Metadata = {
 interface SearchParams {
   platform?: string;
   j?: string | string[];
+  refresh?: string;
 }
 
 export default async function EquipeResultatsPage({
@@ -24,9 +26,16 @@ export default async function EquipeResultatsPage({
   const params = await searchParams;
   const platform = params.platform ?? "";
   const raw = params.j ? (Array.isArray(params.j) ? params.j : [params.j]) : [];
+  const forceRefresh = params.refresh === "1";
+
+  const refreshParams = new URLSearchParams();
+  if (platform) refreshParams.set("platform", platform);
+  for (const entry of raw) refreshParams.append("j", entry);
+  refreshParams.set("refresh", "1");
+  const refreshHref = `/equipe/resultats?${refreshParams.toString()}`;
 
   let error: string | null = null;
-  let data: Awaited<ReturnType<typeof lookupSquad>> | null = null;
+  let data: Awaited<ReturnType<typeof getSquadProfile>> | null = null;
 
   if (!platform || raw.length !== 5) {
     error = "Il faut une région et exactement 5 comptes pour lancer la recherche.";
@@ -36,7 +45,7 @@ export default async function EquipeResultatsPage({
       return { gameName: entry.slice(0, idx), tagLine: entry.slice(idx + 1) };
     });
     try {
-      data = await lookupSquad(platform, players);
+      data = await getSquadProfile(platform, players, forceRefresh);
     } catch (err) {
       error = err instanceof RiotApiError ? err.message : "Une erreur inattendue est survenue.";
     }
@@ -66,6 +75,8 @@ export default async function EquipeResultatsPage({
 
       {data && (
         <section className="w-full max-w-3xl flex flex-col gap-6">
+          <RefreshBar fetchedAt={data.cachedAt} fromCache={data.fromCache} refreshHref={refreshHref} />
+
           <div className="panel rounded-2xl p-5 sm:p-7 w-full">
             <h2 className="font-display text-2xl sm:text-3xl text-gold-bright text-shadow-pink text-center">
               {data.profile.gamesFoundTogether} game

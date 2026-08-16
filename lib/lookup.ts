@@ -9,7 +9,7 @@ import {
 } from "./riot";
 import { computeMatchStats, computeProfileStats, type MatchWardStats, type ProfileStats } from "./wards";
 import { getDDragonVersion } from "./ddragon";
-import { upsertPlayer } from "./db";
+import { upsertPlayer, getProfileCache, setProfileCache } from "./db";
 
 const MATCH_COUNT = 10;
 
@@ -66,4 +66,47 @@ export async function lookupPlayer(
   });
 
   return { account, matches: matchStats, profile, soloRank, ddragonVersion };
+}
+
+const PROFILE_CACHE_TTL_MS = 15 * 60 * 1000;
+
+function profileCacheKey(platform: string, gameName: string, tagLine: string): string {
+  return `${platform}:${gameName.trim().toLowerCase()}:${tagLine.trim().toLowerCase()}`;
+}
+
+export interface CachedLookupResult extends LookupResult {
+  cachedAt: number;
+  fromCache: boolean;
+}
+
+/**
+ * Cached wrapper around lookupPlayer(). Serves a fresh-enough cache entry
+ * without touching the Riot API at all; on a stale/missing cache or an
+ * explicit refresh it fetches live and updates the cache. If the live fetch
+ * fails (e.g. rate limited) but a cache entry exists, that stale entry is
+ * served instead of a hard error.
+ */
+export async function getPlayerProfile(
+  gameName: string,
+  tagLine: string,
+  platform: string,
+  forceRefresh = false
+): Promise<CachedLookupResult> {
+  const key = profileCacheKey(platform, gameName, tagLine);
+  const cached = getProfileCache<LookupResult>(key);
+
+  if (!forceRefresh && cached && Date.now() - cached.fetchedAt < PROFILE_CACHE_TTL_MS) {
+    return { ...cached.payload, cachedAt: cached.fetchedAt, fromCache: true };
+  }
+
+  try {
+    const result = await lookupPlayer(gameName, tagLine, platform);
+    setProfileCache(key, platform, result.account.gameName, result.account.tagLine, result);
+    return { ...result, cachedAt: Date.now(), fromCache: false };
+  } catch (err) {
+    if (cached) {
+      return { ...cached.payload, cachedAt: cached.fetchedAt, fromCache: true };
+    }
+    throw err;
+  }
 }

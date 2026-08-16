@@ -29,26 +29,56 @@ natif de Node, pas de dépendance DB externe).
   nom API diverge de l'id Data Dragon (ex: Wukong → MonkeyKing), noms d'arbres de runes.
 - `lib/elo.ts` — libellés français et couleurs par tier (Fer → Challenger).
 - `lib/db.ts` — DB SQLite locale (`node:sqlite`, fichier `data/leaderboard.db`, non
-  versionné) qui alimente le classement maison ; upsert à chaque recherche.
-- `lib/format.ts` — formatage partagé (durée de game, "il y a X jours").
-- `lib/lookup.ts` — `lookupPlayer()` : orchestre Riot (compte, matchs, elo) + calcule les
-  stats + upsert dans la DB du classement. Appelé **directement côté serveur** (pas de
-  route API) depuis la page de profil.
+  versionné). Table `players` = classement maison (upsert à chaque recherche solo réelle,
+  pas depuis le cache). Tables `profile_cache`/`squad_cache` = cache de résultats complets
+  (voir plus bas), qui doublent aussi comme historique de recherche.
+- `lib/format.ts` — formatage partagé (durée de game, "il y a X jours", fraîcheur en
+  minutes/heures pour le cache).
+- `lib/lookup.ts` — `lookupPlayer()` fait toujours un fetch Riot complet + upsert dans la
+  DB du classement. `getPlayerProfile()` est le point d'entrée à utiliser depuis les pages :
+  wrapper cache-first autour de `lookupPlayer()` (voir section cache plus bas).
+- `lib/squad.ts` — `lookupSquad()` (fetch complet) et `getSquadProfile()` (wrapper cache,
+  point d'entrée à utiliser) pour la recherche d'équipe de 5 comptes : intersection des
+  historiques de matchs pour trouver les games jouées ensemble, meilleur/pire wardeur par
+  game, moyennes de squad. `MATCH_HISTORY_DEPTH`/`MAX_COMMON_MATCHES`/concurrence y sont
+  volontairement bas (voir "Faits clés" plus bas) pour rester sous les limites de la clé
+  de dev même en partant d'un cache froid.
 - `app/profil/[platform]/[gameName]/[tagLine]/page.tsx` — page dédiée par profil (server
-  component async, appelle `lookupPlayer()` directement, gère l'erreur inline si le compte
-  est introuvable). `loading.tsx` à côté pour le fallback Suspense pendant le chargement.
-  C'est la cible de redirection du formulaire de recherche (`router.push` côté client).
+  component async, appelle `getPlayerProfile()`, gère l'erreur inline si le compte est
+  introuvable, lit `?refresh=1` pour forcer un refetch). `loading.tsx` à côté pour le
+  fallback Suspense. Cible de redirection du formulaire de recherche (`router.push` côté
+  client). Composants notables : `StatTiles`, `WardTrendChart`, `LeaderboardPosition`
+  (position dans le classement maison, ajoutés par une session parallèle — voir git log).
+- `app/equipe/page.tsx` + `app/equipe/resultats/page.tsx` — recherche d'équipe (5 comptes +
+  1 région, formulaire `SquadSearchForm` qui construit une query string `?platform=...&j=
+  Nom%23Tag&j=...`). La page résultats appelle `getSquadProfile()`, lit `?refresh=1`.
 - `app/api/ward-purchases/route.ts` — seule route API restante, chargée à la demande (au
   clic sur "voir le détail" d'une game, depuis le client component `WardTimeline`) : fetch
   la timeline de ce match, extrait les `ITEM_PURCHASED` pour l'item 2055 (control ward) du
   joueur ciblé, avec leur minute exacte.
-- `app/page.tsx` — accueil minimal : juste le hero + `SearchForm`, aucune donnée chargée
-  ici (le formulaire redirige vers `/profil/...`).
-- `app/components/*` — `SearchForm` (navigue lui-même via `useRouter`, pas de callback
-  `onSearch` du parent), `MatchCard` dépliable avec scoreboard + `WardTimeline`,
-  `ProfileSummary` avec badge elo.
+- `app/page.tsx` — accueil : hero + `SearchForm` + `RecentSearches` (lit `profile_cache`/
+  `squad_cache` pour lister les dernières recherches, cliquables, ramène direct sur une
+  page déjà en cache).
+- `app/components/*` — `SearchForm`/`SquadSearchForm` (naviguent eux-mêmes via `useRouter`,
+  pas de callback `onSearch` du parent), `MatchCard`/`SquadMatchCard` dépliables avec
+  `Scoreboard` partagé (10 joueurs, `isHighlighted` généralisé — un seul joueur pour le
+  profil solo, les 5 de la squad pour la vue équipe) + `WardTimeline`, `ProfileSummary`
+  avec badge elo, `RefreshBar` (bandeau fraîcheur + lien Actualiser, sur profil et équipe).
 - `app/classement/page.tsx` — server component qui lit `lib/db.ts` directement, chaque
   ligne renvoie vers `/profil/...`.
+
+## Cache et historique de recherche
+
+Chaque recherche (solo ou équipe) qui aboutit à un vrai fetch Riot est mise en cache dans
+SQLite (`profile_cache`/`squad_cache`, clé = riot id(s) normalisé(s) + plateforme, payload
+JSON, TTL 15 min pour le solo / 30 min pour l'équipe). Une recherche répétée dans la fenêtre
+de fraîcheur ne fait **aucun appel Riot** (juste une lecture SQLite, quasi instantané). Le
+bouton "Actualiser" (`RefreshBar`) ajoute `?refresh=1` à l'URL, ce qui force un fetch frais
+et remet à jour le cache. Si le fetch frais échoue (ex: rate limit) mais qu'une entrée
+existe déjà, même périmée, elle est servie en fallback plutôt que de casser la page — voir
+`getPlayerProfile()`/`getSquadProfile()`. Les mêmes tables servent d'historique : la
+homepage liste les dernières entrées via `getRecentProfileSearches()`/
+`getRecentSquadSearches()`.
 
 ## Faits clés sur les données Riot
 
@@ -73,6 +103,8 @@ natif de Node, pas de dépendance DB externe).
   recherche initiale.
 - Une recherche d'équipe (`/equipe`, `lib/squad.ts`) = 10 à 25 requêtes (5 comptes + 5
   historiques de 50 games + jusqu'à 15 détails de match communs trouvés).
+- Ces deux compteurs ne s'appliquent qu'à un **cache miss** (voir section Cache ci-dessus) —
+  une recherche déjà en cache et fraîche coûte 0 requête Riot.
 - `riotFetch` (dans `lib/riot.ts`) applique un **throttle proactif** (fenêtre glissante,
   18 req/s et 95 req/2min — légèrement en dessous des limites réelles) avant chaque appel,
   plutôt que de se contenter de retenter après un 429. Nécessaire car la recherche d'équipe

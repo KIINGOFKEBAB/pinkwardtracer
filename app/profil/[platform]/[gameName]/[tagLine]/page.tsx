@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { lookupPlayer } from "@/lib/lookup";
+import { getPlayerProfile } from "@/lib/lookup";
 import { RiotApiError } from "@/lib/riot";
 import { getPlayerRank } from "@/lib/db";
 import { ProfileSummary } from "@/app/components/ProfileSummary";
@@ -10,6 +10,7 @@ import { WardIcon } from "@/app/components/WardIcon";
 import { StatTiles } from "@/app/components/StatTiles";
 import { WardTrendChart } from "@/app/components/WardTrendChart";
 import { LeaderboardPosition } from "@/app/components/LeaderboardPosition";
+import { RefreshBar } from "@/app/components/RefreshBar";
 import type { PlatformValue } from "@/lib/regions";
 
 export const dynamic = "force-dynamic";
@@ -29,18 +30,26 @@ export async function generateMetadata({
   return { title: `${decodeURIComponent(gameName)}#${decodeURIComponent(tagLine)} — Pink Ward Tracer` };
 }
 
-export default async function ProfilPage({ params }: { params: Promise<RouteParams> }) {
+export default async function ProfilPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<RouteParams>;
+  searchParams: Promise<{ refresh?: string }>;
+}) {
   const raw = await params;
   const platform = raw.platform;
   const gameName = decodeURIComponent(raw.gameName);
   const tagLine = decodeURIComponent(raw.tagLine);
+  const forceRefresh = (await searchParams).refresh === "1";
+  const refreshHref = `/profil/${raw.platform}/${raw.gameName}/${raw.tagLine}?refresh=1`;
 
   let error: string | null = null;
-  let data: Awaited<ReturnType<typeof lookupPlayer>> | null = null;
+  let data: Awaited<ReturnType<typeof getPlayerProfile>> | null = null;
   let rankInfo: ReturnType<typeof getPlayerRank> = null;
 
   try {
-    data = await lookupPlayer(gameName, tagLine, platform);
+    data = await getPlayerProfile(gameName, tagLine, platform, forceRefresh);
     rankInfo = getPlayerRank(data.account.puuid);
   } catch (err) {
     error = err instanceof RiotApiError ? err.message : "Une erreur inattendue est survenue.";
@@ -81,6 +90,8 @@ export default async function ProfilPage({ params }: { params: Promise<RoutePara
 
       {data && (
         <section className="w-full max-w-4xl flex flex-col gap-6">
+          <RefreshBar fetchedAt={data.cachedAt} fromCache={data.fromCache} refreshHref={refreshHref} />
+
           <ProfileSummary account={data.account} profile={data.profile} soloRank={data.soloRank} />
 
           <StatTiles profile={data.profile} matches={data.matches} rankInfo={rankInfo} />

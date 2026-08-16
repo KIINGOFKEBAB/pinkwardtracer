@@ -34,6 +34,25 @@ function getDb(): DatabaseSync {
       updated_at INTEGER NOT NULL
     )
   `);
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS profile_cache (
+      cache_key TEXT PRIMARY KEY,
+      platform TEXT NOT NULL,
+      game_name TEXT NOT NULL,
+      tag_line TEXT NOT NULL,
+      payload TEXT NOT NULL,
+      fetched_at INTEGER NOT NULL
+    )
+  `);
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS squad_cache (
+      cache_key TEXT PRIMARY KEY,
+      platform TEXT NOT NULL,
+      player_labels TEXT NOT NULL,
+      payload TEXT NOT NULL,
+      fetched_at INTEGER NOT NULL
+    )
+  `);
   globalThis.__pinkwardDb = db;
   return db;
 }
@@ -167,4 +186,107 @@ export function getPlayerRank(puuid: string): PlayerRankInfo | null {
   const end = Math.min(ranked.length, idx + 3);
 
   return { rank: idx + 1, total: ranked.length, neighbors: ranked.slice(start, end) };
+}
+
+const CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // prune entries older than this
+
+export interface CacheEntry<T> {
+  payload: T;
+  fetchedAt: number;
+}
+
+export function getProfileCache<T>(cacheKey: string): CacheEntry<T> | null {
+  const db = getDb();
+  const row = db.prepare(`SELECT payload, fetched_at FROM profile_cache WHERE cache_key = ?`).get(cacheKey) as
+    | { payload: string; fetched_at: number }
+    | undefined;
+  if (!row) return null;
+  return { payload: JSON.parse(row.payload) as T, fetchedAt: row.fetched_at };
+}
+
+export function setProfileCache<T>(
+  cacheKey: string,
+  platform: string,
+  gameName: string,
+  tagLine: string,
+  payload: T
+): void {
+  const db = getDb();
+  db.prepare(
+    `INSERT INTO profile_cache (cache_key, platform, game_name, tag_line, payload, fetched_at)
+     VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT(cache_key) DO UPDATE SET
+       platform = excluded.platform,
+       game_name = excluded.game_name,
+       tag_line = excluded.tag_line,
+       payload = excluded.payload,
+       fetched_at = excluded.fetched_at`
+  ).run(cacheKey, platform, gameName, tagLine, JSON.stringify(payload), Date.now());
+  db.prepare(`DELETE FROM profile_cache WHERE fetched_at < ?`).run(Date.now() - CACHE_MAX_AGE_MS);
+}
+
+export interface RecentProfileSearch {
+  platform: string;
+  gameName: string;
+  tagLine: string;
+  fetchedAt: number;
+}
+
+export function getRecentProfileSearches(limit = 8): RecentProfileSearch[] {
+  const db = getDb();
+  const rows = db
+    .prepare(`SELECT platform, game_name, tag_line, fetched_at FROM profile_cache ORDER BY fetched_at DESC LIMIT ?`)
+    .all(limit) as { platform: string; game_name: string; tag_line: string; fetched_at: number }[];
+  return rows.map((r) => ({
+    platform: r.platform,
+    gameName: r.game_name,
+    tagLine: r.tag_line,
+    fetchedAt: r.fetched_at,
+  }));
+}
+
+export function getSquadCache<T>(cacheKey: string): CacheEntry<T> | null {
+  const db = getDb();
+  const row = db.prepare(`SELECT payload, fetched_at FROM squad_cache WHERE cache_key = ?`).get(cacheKey) as
+    | { payload: string; fetched_at: number }
+    | undefined;
+  if (!row) return null;
+  return { payload: JSON.parse(row.payload) as T, fetchedAt: row.fetched_at };
+}
+
+export function setSquadCache<T>(
+  cacheKey: string,
+  platform: string,
+  playerLabels: string[],
+  payload: T
+): void {
+  const db = getDb();
+  db.prepare(
+    `INSERT INTO squad_cache (cache_key, platform, player_labels, payload, fetched_at)
+     VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(cache_key) DO UPDATE SET
+       platform = excluded.platform,
+       player_labels = excluded.player_labels,
+       payload = excluded.payload,
+       fetched_at = excluded.fetched_at`
+  ).run(cacheKey, platform, JSON.stringify(playerLabels), JSON.stringify(payload), Date.now());
+  db.prepare(`DELETE FROM squad_cache WHERE fetched_at < ?`).run(Date.now() - CACHE_MAX_AGE_MS);
+}
+
+export interface RecentSquadSearch {
+  platform: string;
+  playerLabels: string[];
+  fetchedAt: number;
+}
+
+export function getRecentSquadSearches(limit = 5): RecentSquadSearch[] {
+  const db = getDb();
+  const rows = db
+    .prepare(`SELECT platform, player_labels, fetched_at FROM squad_cache ORDER BY fetched_at DESC LIMIT ?`)
+    .all(limit) as { platform: string; player_labels: string; fetched_at: number }[];
+  return rows.map((r) => ({
+    platform: r.platform,
+    playerLabels: JSON.parse(r.player_labels) as string[],
+    fetchedAt: r.fetched_at,
+  }));
 }
