@@ -15,7 +15,7 @@ export interface ScoreboardParticipant {
   teamId: number;
   teamPosition: string;
   win: boolean;
-  isSearchedPlayer: boolean;
+  isHighlighted: boolean;
   kills: number;
   deaths: number;
   assists: number;
@@ -68,7 +68,10 @@ export function displayName(p: MatchParticipant): string {
   return p.summonerName || "Invocateur inconnu";
 }
 
-function toScoreboardParticipant(p: MatchParticipant, targetPuuid: string): ScoreboardParticipant {
+export function toScoreboardParticipant(
+  p: MatchParticipant,
+  highlightPuuids: ReadonlySet<string>
+): ScoreboardParticipant {
   const styles = p.perks?.styles ?? [];
   const primary = styles.find((s) => s.description === "primaryStyle");
   const secondary = styles.find((s) => s.description === "subStyle");
@@ -80,7 +83,7 @@ function toScoreboardParticipant(p: MatchParticipant, targetPuuid: string): Scor
     teamId: p.teamId,
     teamPosition: p.teamPosition,
     win: p.win,
-    isSearchedPlayer: p.puuid === targetPuuid,
+    isHighlighted: highlightPuuids.has(p.puuid),
     kills: p.kills,
     deaths: p.deaths,
     assists: p.assists,
@@ -162,10 +165,11 @@ export function computeMatchStats(match: MatchDto, targetPuuid: string, seed: nu
     quip = pick(QUIPS.aboveAvg, seed);
   }
 
+  const highlightSet = new Set([targetPuuid]);
   const participants = match.info.participants
     .slice()
     .sort((a, b) => a.teamId - b.teamId)
-    .map((p) => toScoreboardParticipant(p, targetPuuid));
+    .map((p) => toScoreboardParticipant(p, highlightSet));
 
   return {
     matchId: match.metadata.matchId,

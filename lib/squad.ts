@@ -6,7 +6,8 @@ import {
   RiotApiError,
   type RiotAccount,
 } from "./riot";
-import { displayName } from "./wards";
+import { displayName, toScoreboardParticipant, type ScoreboardParticipant } from "./wards";
+import { getDDragonVersion } from "./ddragon";
 
 const MATCH_HISTORY_DEPTH = 50;
 const MAX_COMMON_MATCHES = 15;
@@ -38,6 +39,7 @@ export interface SquadMatchStats {
   teamTotalWards: number;
   teamTotalVisionScore: number;
   players: SquadPlayerMatchStat[];
+  participants: ScoreboardParticipant[];
 }
 
 export interface SquadPlayerAverage {
@@ -60,6 +62,7 @@ export interface SquadResult {
   accounts: RiotAccount[];
   matches: SquadMatchStats[];
   profile: SquadProfile;
+  ddragonVersion: string;
 }
 
 function matchIdSortKey(matchId: string): number {
@@ -91,9 +94,10 @@ export async function lookupSquad(
   }
 
   const puuids = accounts.map((a) => a.puuid);
-  const histories = await mapWithConcurrency(puuids, 2, (puuid) =>
-    getRecentMatchIds(platform, puuid, MATCH_HISTORY_DEPTH)
-  );
+  const [histories, ddragonVersion] = await Promise.all([
+    mapWithConcurrency(puuids, 2, (puuid) => getRecentMatchIds(platform, puuid, MATCH_HISTORY_DEPTH)),
+    getDDragonVersion(),
+  ]);
 
   const [first, ...rest] = histories.map((ids) => new Set(ids));
   const common = [...first].filter((id) => rest.every((set) => set.has(id)));
@@ -137,6 +141,12 @@ export async function lookupSquad(
       };
     });
 
+    const squadPuuidSet = new Set(puuids);
+    const participants = match.info.participants
+      .slice()
+      .sort((a, b) => a.teamId - b.teamId)
+      .map((p) => toScoreboardParticipant(p, squadPuuidSet));
+
     matches.push({
       matchId: match.metadata.matchId,
       win: squadParticipants[0].win,
@@ -146,6 +156,7 @@ export async function lookupSquad(
       teamTotalWards: playersStats.reduce((sum, p) => sum + p.controlWardsBought, 0),
       teamTotalVisionScore: playersStats.reduce((sum, p) => sum + p.visionScore, 0),
       players: playersStats,
+      participants,
     });
   }
 
@@ -189,5 +200,6 @@ export async function lookupSquad(
       avgSquadVisionScorePerGame,
       playerAverages,
     },
+    ddragonVersion,
   };
 }

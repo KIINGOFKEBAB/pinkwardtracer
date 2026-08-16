@@ -37,7 +37,53 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+// Proactive client-side throttle matching Riot's documented dev-key limits
+// (20 req/1s, 100 req/2min), with a small safety margin. This keeps the app
+// itself from ever firing a burst that trips the limiter, instead of only
+// reacting to 429s after the fact — important for endpoints like the squad
+// search that issue 10-25 requests in quick succession.
+const PER_SECOND_LIMIT = 18;
+const PER_TWO_MIN_LIMIT = 95;
+const secondWindow: number[] = [];
+const twoMinWindow: number[] = [];
+let rateLimitLock: Promise<void> = Promise.resolve();
+
+function pruneWindow(window: number[], spanMs: number, now: number) {
+  while (window.length > 0 && now - window[0] >= spanMs) window.shift();
+}
+
+async function acquireRateLimitSlot(): Promise<void> {
+  const previous = rateLimitLock;
+  let release!: () => void;
+  rateLimitLock = new Promise((resolve) => {
+    release = resolve;
+  });
+  await previous;
+  try {
+    for (;;) {
+      const now = Date.now();
+      pruneWindow(secondWindow, 1000, now);
+      pruneWindow(twoMinWindow, 120_000, now);
+
+      if (secondWindow.length < PER_SECOND_LIMIT && twoMinWindow.length < PER_TWO_MIN_LIMIT) {
+        secondWindow.push(now);
+        twoMinWindow.push(now);
+        return;
+      }
+
+      const waitForSecond =
+        secondWindow.length >= PER_SECOND_LIMIT ? 1000 - (now - secondWindow[0]) + 5 : 0;
+      const waitForTwoMin =
+        twoMinWindow.length >= PER_TWO_MIN_LIMIT ? 120_000 - (now - twoMinWindow[0]) + 5 : 0;
+      await sleep(Math.max(waitForSecond, waitForTwoMin, 10));
+    }
+  } finally {
+    release();
+  }
+}
+
 async function riotFetch<T>(url: string, attempt = 0): Promise<T> {
+  await acquireRateLimitSlot();
   const res = await fetch(url, {
     headers: { "X-Riot-Token": apiKey() },
     cache: "no-store",

@@ -67,9 +67,23 @@ natif de Node, pas de dépendance DB externe).
 - Par défaut on analyse les 10 dernières games classées solo/duo (queue 420), avec fallback
   sur les games normales si aucune game classée n'est trouvée.
 - Une recherche complète = ~22 requêtes Riot (1 compte + 1 liste + 10 matchs + 1 elo + 1
-  version ddragon), dans les clous d'une clé de dev perso (20 req/s, 100 req/2min). Le
-  détail par game (scoreboard + timeline) est volontairement chargé à la demande (au clic),
-  pas en bloc, pour ne pas alourdir la recherche initiale.
+  version ddragon), dans les clous d'une clé de dev perso (20 req/s, 100 req/2min — confirmé
+  sur le dashboard developer.riotgames.com). Le détail par game (scoreboard + timeline) est
+  volontairement chargé à la demande (au clic), pas en bloc, pour ne pas alourdir la
+  recherche initiale.
+- Une recherche d'équipe (`/equipe`, `lib/squad.ts`) = 10 à 25 requêtes (5 comptes + 5
+  historiques de 50 games + jusqu'à 15 détails de match communs trouvés).
+- `riotFetch` (dans `lib/riot.ts`) applique un **throttle proactif** (fenêtre glissante,
+  18 req/s et 95 req/2min — légèrement en dessous des limites réelles) avant chaque appel,
+  plutôt que de se contenter de retenter après un 429. Nécessaire car la recherche d'équipe
+  peut tirer 10-25 requêtes d'un coup avec seulement 2 de concurrence, ce qui suffit à
+  dépasser 20 req/s si rien ne throttle en amont. `riotFetch` retente aussi automatiquement
+  sur 429 (en respectant `Retry-After`) en filet de sécurité.
+- ⚠️ Le throttle est en mémoire, par process Node — il ne protège pas contre un **autre
+  process qui partagerait la même clé** (ex: un autre worktree/session Claude Code sur ce
+  repo lancé en parallèle avec le même `.env.local`). Si des 429 persistants reviennent
+  malgré le throttle et un vrai temps de repos, vérifier qu'aucune autre instance du site
+  ne tourne et n'utilise la même clé en même temps.
 
 ## Environnement de dev (WSL)
 

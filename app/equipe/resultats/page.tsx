@@ -125,7 +125,7 @@ export default async function EquipeResultatsPage({
           <div className="flex flex-col gap-3">
             <h3 className="font-display text-lg text-muted px-1">Détail des games ensemble</h3>
             {data.matches.map((m) => (
-              <SquadMatchCard key={m.matchId} match={m} />
+              <SquadMatchCard key={m.matchId} match={m} platform={platform} ddragonVersion={data.ddragonVersion} />
             ))}
           </div>
         </section>

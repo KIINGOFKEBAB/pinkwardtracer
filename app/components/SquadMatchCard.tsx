@@ -1,9 +1,26 @@
+"use client";
+
+import { useState } from "react";
 import type { SquadMatchStats } from "@/lib/squad";
 import { formatDuration, timeAgo } from "@/lib/format";
 import { WardIcon } from "./WardIcon";
+import { WardTimeline } from "./WardTimeline";
+import { Scoreboard } from "./Scoreboard";
 
-export function SquadMatchCard({ match }: { match: SquadMatchStats }) {
+export function SquadMatchCard({
+  match,
+  platform,
+  ddragonVersion,
+}: {
+  match: SquadMatchStats;
+  platform: string;
+  ddragonVersion: string;
+}) {
+  const [expanded, setExpanded] = useState(false);
   const maxWards = Math.max(1, ...match.players.map((p) => p.controlWardsBought));
+
+  const blueTeam = match.participants.filter((p) => p.teamId === 100);
+  const redTeam = match.participants.filter((p) => p.teamId === 200);
 
   return (
     <div
@@ -33,7 +50,7 @@ export function SquadMatchCard({ match }: { match: SquadMatchStats }) {
         score de vision cumulé
       </div>
 
-      <div className="space-y-1.5">
+      <div className="space-y-1.5 mb-3">
         {match.players.map((p) => (
           <div key={p.puuid} className="flex items-center gap-2">
             <span
@@ -72,6 +89,43 @@ export function SquadMatchCard({ match }: { match: SquadMatchStats }) {
           </div>
         ))}
       </div>
+
+      <button
+        onClick={() => setExpanded((v) => !v)}
+        className="text-xs text-pink-soft hover:text-pink font-medium"
+      >
+        {expanded ? "Masquer le détail ▲" : "Voir le détail complet ▼"}
+      </button>
+
+      {expanded && (
+        <div className="mt-4 flex flex-col gap-5">
+          <div>
+            <h4 className="font-display text-sm text-muted mb-2">
+              Chronologie d&apos;achat des pink wards (les 5 de la squad)
+            </h4>
+            <div className="grid sm:grid-cols-2 gap-3">
+              {match.players.map((p) => (
+                <div key={p.puuid} className="rounded-xl bg-background-alt border border-panel-border p-2.5">
+                  <p className="text-xs text-muted mb-1 truncate" title={p.displayName}>
+                    {p.displayName}
+                  </p>
+                  <WardTimeline
+                    platform={platform}
+                    matchId={match.matchId}
+                    puuid={p.puuid}
+                    gameDuration={match.gameDuration}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-4">
+            <Scoreboard title="Équipe bleue" participants={blueTeam} ddragonVersion={ddragonVersion} />
+            <Scoreboard title="Équipe rouge" participants={redTeam} ddragonVersion={ddragonVersion} />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
