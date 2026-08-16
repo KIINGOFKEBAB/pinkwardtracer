@@ -61,7 +61,7 @@ export interface ProfileStats {
   badge: { title: string; description: string };
 }
 
-function displayName(p: MatchParticipant): string {
+export function displayName(p: MatchParticipant): string {
   if (p.riotIdGameName) {
     return p.riotIdTagline ? `${p.riotIdGameName}#${p.riotIdTagline}` : p.riotIdGameName;
   }

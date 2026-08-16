@@ -31,17 +31,27 @@ function apiKey(): string {
   return key;
 }
 
-async function riotFetch<T>(url: string): Promise<T> {
+const MAX_RATE_LIMIT_RETRIES = 4;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function riotFetch<T>(url: string, attempt = 0): Promise<T> {
   const res = await fetch(url, {
     headers: { "X-Riot-Token": apiKey() },
     cache: "no-store",
   });
 
   if (res.status === 429) {
-    const retryAfter = res.headers.get("Retry-After");
+    const retryAfterSeconds = Number(res.headers.get("Retry-After")) || 1;
+    if (attempt < MAX_RATE_LIMIT_RETRIES) {
+      await sleep(retryAfterSeconds * 1000);
+      return riotFetch<T>(url, attempt + 1);
+    }
     throw new RiotApiError(
       429,
-      `Trop de requêtes envoyées à l'API Riot. Réessaie dans ${retryAfter ?? "quelques"} secondes.`
+      `Trop de requêtes envoyées à l'API Riot, même après plusieurs tentatives. Réessaie dans une minute.`
     );
   }
   if (res.status === 403 || res.status === 401) {
@@ -89,6 +99,16 @@ export async function getMatchIds(
 
   const anyUrl = `https://${continent}.api.riotgames.com/lol/match/v5/matches/by-puuid/${puuid}/ids?start=0&count=${count}`;
   return riotFetch<string[]>(anyUrl);
+}
+
+export async function getRecentMatchIds(
+  platform: string,
+  puuid: string,
+  count: number
+): Promise<string[]> {
+  const continent = continentFor(platform);
+  const url = `https://${continent}.api.riotgames.com/lol/match/v5/matches/by-puuid/${puuid}/ids?start=0&count=${count}`;
+  return riotFetch<string[]>(url);
 }
 
 export interface PerkStyleSelection {
@@ -210,7 +230,7 @@ export async function getLeagueEntries(
   return riotFetch<LeagueEntry[]>(url);
 }
 
-async function mapWithConcurrency<T, R>(
+export async function mapWithConcurrency<T, R>(
   items: T[],
   limit: number,
   fn: (item: T) => Promise<R>

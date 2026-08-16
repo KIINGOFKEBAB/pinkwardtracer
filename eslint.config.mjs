@@ -12,6 +12,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Nested build output from other git worktrees under .claude/ (e.g. other
+    // Claude Code sessions working on this repo in isolation).
+    "**/.next/**",
+    ".claude/**",
   ]),
 ]);
 

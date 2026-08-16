@@ -15,12 +15,20 @@ export default function Home() {
           <br className="hidden sm:block" />
           Spoiler : c&apos;est probablement toi.
         </p>
-        <Link
-          href="/classement"
-          className="text-sm text-pink-soft hover:text-pink underline underline-offset-4"
-        >
-          Voir le classement des joueurs déjà tracés →
-        </Link>
+        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-sm">
+          <Link
+            href="/classement"
+            className="text-pink-soft hover:text-pink underline underline-offset-4"
+          >
+            Voir le classement des joueurs déjà tracés →
+          </Link>
+          <Link
+            href="/equipe"
+            className="text-pink-soft hover:text-pink underline underline-offset-4"
+          >
+            Chercher une équipe complète →
+          </Link>
+        </div>
       </header>
 
       <SearchForm />
