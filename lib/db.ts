@@ -104,15 +104,8 @@ export interface LeaderboardRow extends PlayerRecord {
   updatedAt: number;
 }
 
-export function getLeaderboard(limit = 50): LeaderboardRow[] {
-  const db = getDb();
-  const rows = db
-    .prepare(
-      `SELECT * FROM players WHERE games_analyzed >= 3 ORDER BY avg_wards DESC, games_analyzed DESC LIMIT ?`
-    )
-    .all(limit) as Record<string, unknown>[];
-
-  return rows.map((r) => ({
+function mapRow(r: Record<string, unknown>): LeaderboardRow {
+  return {
     puuid: r.puuid as string,
     gameName: r.game_name as string,
     tagLine: r.tag_line as string,
@@ -129,11 +122,49 @@ export function getLeaderboard(limit = 50): LeaderboardRow[] {
     soloWins: r.solo_wins as number | null,
     soloLosses: r.solo_losses as number | null,
     updatedAt: r.updated_at as number,
-  }));
+  };
+}
+
+export function getLeaderboard(limit = 50): LeaderboardRow[] {
+  const db = getDb();
+  const rows = db
+    .prepare(
+      `SELECT * FROM players WHERE games_analyzed >= 3 ORDER BY avg_wards DESC, games_analyzed DESC LIMIT ?`
+    )
+    .all(limit) as Record<string, unknown>[];
+
+  return rows.map(mapRow);
 }
 
 export function getPlayerCount(): number {
   const db = getDb();
   const row = db.prepare(`SELECT COUNT(*) as count FROM players`).get() as { count: number };
   return row.count;
+}
+
+export interface RankedPlayer extends LeaderboardRow {
+  rank: number;
+}
+
+export interface PlayerRankInfo {
+  rank: number;
+  total: number;
+  neighbors: RankedPlayer[];
+}
+
+/** Position d'un joueur dans le classement maison, avec ses voisins immédiats (2 au-dessus, 2 en-dessous). */
+export function getPlayerRank(puuid: string): PlayerRankInfo | null {
+  const db = getDb();
+  const rows = db
+    .prepare(`SELECT * FROM players WHERE games_analyzed >= 3 ORDER BY avg_wards DESC, games_analyzed DESC`)
+    .all() as Record<string, unknown>[];
+
+  const ranked: RankedPlayer[] = rows.map((r, i) => ({ ...mapRow(r), rank: i + 1 }));
+  const idx = ranked.findIndex((r) => r.puuid === puuid);
+  if (idx === -1) return null;
+
+  const start = Math.max(0, idx - 2);
+  const end = Math.min(ranked.length, idx + 3);
+
+  return { rank: idx + 1, total: ranked.length, neighbors: ranked.slice(start, end) };
 }

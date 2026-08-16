@@ -13,6 +13,12 @@
   --pink-dim: #7a1f5c;
   --gold: #d8b877;
   --gold-bright: #f3d9a0;
+
+  /* Variantes assombries/désaturées de --pink et --gold, réservées aux graphiques :
+     les teintes UI ci-dessus sont trop claires/peu saturées pour servir de traits ou
+     aplats de données lisibles sur le fond violet-nuit (cf. skill dataviz). */
+  --chart-pink: #e0288f;
+  --chart-gold: #b8873a;
 }
 
 @theme inline {
@@ -27,6 +33,8 @@
   --color-pink-dim: var(--pink-dim);
   --color-gold: var(--gold);
   --color-gold-bright: var(--gold-bright);
+  --color-chart-pink: var(--chart-pink);
+  --color-chart-gold: var(--chart-gold);
   --font-display: var(--font-cinzel);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
