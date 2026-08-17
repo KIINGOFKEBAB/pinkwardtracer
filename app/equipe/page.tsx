@@ -2,12 +2,18 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { SquadSearchForm } from "../components/SquadSearchForm";
 import { WardIcon } from "../components/WardIcon";
+import { RecentSearches } from "../components/RecentSearches";
+import { getRecentSquadSearches } from "@/lib/db";
 
 export const metadata: Metadata = {
   title: "Chercher une équipe — Pink Ward Tracer",
 };
 
-export default function EquipePage() {
+export const dynamic = "force-dynamic";
+
+export default async function EquipePage() {
+  const squads = await getRecentSquadSearches(6);
+
   return (
     <main className="flex-1 flex flex-col items-center px-4 py-10 sm:py-16 gap-10">
       <header className="text-center max-w-2xl flex flex-col items-center gap-4">
@@ -26,6 +32,8 @@ export default function EquipePage() {
       </header>
 
       <SquadSearchForm />
+
+      <RecentSearches profiles={[]} squads={squads} />
 
       <footer className="text-xs text-muted/70 mt-auto pt-10 text-center">
         Projet fan-made non affilié à Riot Games. League of Legends est une marque de Riot Games, Inc.

@@ -71,6 +71,8 @@ export function SquadSearchForm() {
             value={p.gameName}
             onChange={(e) => updatePlayer(i, "gameName", e.target.value)}
             placeholder="Pseudo"
+            name="squadGameName"
+            autoComplete="on"
             className="flex-1 min-w-0 bg-transparent px-2 py-2.5 text-foreground placeholder:text-muted outline-none"
           />
           <span className="flex items-center px-1 text-muted select-none">#</span>
@@ -78,6 +80,8 @@ export function SquadSearchForm() {
             value={p.tagLine}
             onChange={(e) => updatePlayer(i, "tagLine", e.target.value)}
             placeholder="TAG"
+            name="squadTagLine"
+            autoComplete="on"
             className="w-20 sm:w-24 bg-transparent px-2 py-2.5 text-foreground placeholder:text-muted outline-none"
           />
         </div>

@@ -38,6 +38,8 @@ export function SearchForm({ defaultValues }: { defaultValues?: SearchValues }) 
           value={gameName}
           onChange={(e) => setGameName(e.target.value)}
           placeholder="Pseudo"
+          name="riotGameName"
+          autoComplete="on"
           className="flex-1 min-w-0 bg-transparent px-4 py-3 text-foreground placeholder:text-muted outline-none"
         />
         <span className="flex items-center px-1 text-muted select-none">#</span>
@@ -45,6 +47,8 @@ export function SearchForm({ defaultValues }: { defaultValues?: SearchValues }) 
           value={tagLine}
           onChange={(e) => setTagLine(e.target.value)}
           placeholder="TAG"
+          name="riotTagLine"
+          autoComplete="on"
           className="w-20 sm:w-24 bg-transparent px-2 py-3 text-foreground placeholder:text-muted outline-none"
         />
       </div>
