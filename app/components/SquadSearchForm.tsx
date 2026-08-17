@@ -42,7 +42,7 @@ export function SquadSearchForm() {
   return (
     <form
       onSubmit={handleSubmit}
-      className="panel rounded-2xl p-4 sm:p-6 flex flex-col gap-3 w-full max-w-xl mx-auto shadow-[0_0_40px_-12px_rgba(255,47,176,0.35)]"
+      className="panel rounded-2xl p-4 sm:p-6 flex flex-col gap-3 w-full max-w-xl mx-auto shadow-[0_0_22px_-14px_rgba(255,47,176,0.25)]"
     >
       <div className="flex items-center justify-between">
         <span className="text-xs uppercase tracking-wide text-muted">Les 5 comptes</span>
@@ -86,7 +86,7 @@ export function SquadSearchForm() {
       <button
         type="submit"
         disabled={isPending || !allFilled}
-        className="mt-1 rounded-xl bg-pink hover:bg-pink-soft disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold px-6 py-3 transition-colors shadow-[0_0_20px_-4px_rgba(255,47,176,0.6)]"
+        className="mt-1 rounded-xl bg-pink hover:bg-pink-soft disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold px-6 py-3 transition-colors shadow-[0_0_14px_-5px_rgba(255,47,176,0.4)]"
       >
         {isPending ? "Analyse..." : "Traquer l'équipe"}
       </button>

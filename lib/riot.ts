@@ -133,20 +133,6 @@ export async function getAccountByRiotId(
   return riotFetch<RiotAccount>(url);
 }
 
-export async function getMatchIds(
-  platform: string,
-  puuid: string,
-  count: number
-): Promise<string[]> {
-  const continent = continentFor(platform);
-  const url = `https://${continent}.api.riotgames.com/lol/match/v5/matches/by-puuid/${puuid}/ids?start=0&count=${count}&queue=420`;
-  const rankedIds = await riotFetch<string[]>(url);
-  if (rankedIds.length > 0) return rankedIds;
-
-  const anyUrl = `https://${continent}.api.riotgames.com/lol/match/v5/matches/by-puuid/${puuid}/ids?start=0&count=${count}`;
-  return riotFetch<string[]>(anyUrl);
-}
-
 export async function getRecentMatchIds(
   platform: string,
   puuid: string,

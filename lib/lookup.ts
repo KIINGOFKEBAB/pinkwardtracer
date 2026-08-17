@@ -1,6 +1,6 @@
 import {
   getAccountByRiotId,
-  getMatchIds,
+  getRecentMatchIds,
   getMatches,
   getLeagueEntries,
   RiotApiError,
@@ -27,7 +27,7 @@ export async function lookupPlayer(
   platform: string
 ): Promise<LookupResult> {
   const account = await getAccountByRiotId(platform, gameName, tagLine);
-  const matchIds = await getMatchIds(platform, account.puuid, MATCH_COUNT);
+  const matchIds = await getRecentMatchIds(platform, account.puuid, MATCH_COUNT);
 
   if (matchIds.length === 0) {
     throw new RiotApiError(404, "Aucune game trouvée pour ce compte.");

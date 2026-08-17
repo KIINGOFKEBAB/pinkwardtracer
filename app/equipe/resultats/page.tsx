@@ -78,7 +78,7 @@ export default async function EquipeResultatsPage({
           <RefreshBar fetchedAt={data.cachedAt} fromCache={data.fromCache} refreshHref={refreshHref} />
 
           <div className="panel rounded-2xl p-5 sm:p-7 w-full">
-            <h2 className="font-display text-2xl sm:text-3xl text-gold-bright text-shadow-pink text-center">
+            <h2 className="font-display text-2xl sm:text-3xl text-violet-bright text-shadow-pink text-center">
               {data.profile.gamesFoundTogether} game
               {data.profile.gamesFoundTogether !== 1 ? "s" : ""} jouée
               {data.profile.gamesFoundTogether !== 1 ? "s" : ""} ensemble

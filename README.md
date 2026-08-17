@@ -68,8 +68,10 @@ et choisis la bonne région.
 - `app/classement/page.tsx` — classement des joueurs déjà recherchés sur le site, trié par
   moyenne de pink wards, chaque ligne renvoie vers la page de profil correspondante.
 
-Par défaut, le site analyse les **10 dernières games classées** (fallback sur les games
-normales si aucune game classée n'est trouvée).
+Le site analyse les **10 dernières games**, tous types confondus (ranked solo/duo, ranked
+flex, normales, ARAM). Chaque game affiche un badge indiquant son type — rose pour ranked
+solo/duo, violet pour ranked flex, neutre pour le reste. Les parties personnalisées ne
+remontent quasiment jamais dans l'historique renvoyé par Riot, voir "Limites connues".
 
 ### Pourquoi pas une carte avec l'emplacement des wards ?
 
@@ -100,6 +102,11 @@ timestamp fiable.
   prévue pour les fan sites). Quelques champions ont un id Data Dragon différent de leur nom
   API (ex: Wukong → MonkeyKing) — la liste des cas connus est dans `lib/ddragon.ts`; si une
   icône manque pour un nouveau champion, c'est probablement un id à ajouter à cette liste.
+- **Les parties personnalisées n'apparaissent quasiment jamais** dans l'historique de match
+  renvoyé par Riot (`/lol/match/v5/matches/by-puuid/{puuid}/ids`), même sans filtre de
+  queue. C'est une limitation connue côté API Riot (indexation peu fiable des lobbies
+  custom classiques, contrairement aux games matchmaking) — pas quelque chose que ce site
+  peut contourner.
 - Projet fan-made, non affilié à Riot Games.
 
 ## Stack

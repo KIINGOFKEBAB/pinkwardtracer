@@ -12,7 +12,7 @@ export default function EquipePage() {
     <main className="flex-1 flex flex-col items-center px-4 py-10 sm:py-16 gap-10">
       <header className="text-center max-w-2xl flex flex-col items-center gap-4">
         <WardIcon className="w-16 h-16" />
-        <h1 className="font-display text-3xl sm:text-4xl font-bold text-transparent bg-clip-text bg-gradient-to-br from-pink-soft via-pink to-gold-bright text-shadow-pink">
+        <h1 className="font-display text-3xl sm:text-4xl font-bold text-transparent bg-clip-text bg-gradient-to-br from-pink-soft via-pink to-violet-bright text-shadow-pink">
           Traque ton squad
         </h1>
         <p className="text-muted text-sm sm:text-base max-w-lg">

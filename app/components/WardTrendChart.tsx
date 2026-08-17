@@ -43,7 +43,7 @@ export function WardTrendChart({ matches }: { matches: MatchWardStats[] }) {
     <div className="relative">
       <div className="flex items-center gap-4 text-xs text-muted mb-3">
         <Legend swatch="bg-chart-pink" label="Toi" />
-        <Legend swatch="bg-chart-gold" label="Moyenne des coéquipiers" />
+        <Legend swatch="bg-chart-violet" label="Moyenne des coéquipiers" />
       </div>
 
       <div className="relative">
@@ -79,11 +79,11 @@ export function WardTrendChart({ matches }: { matches: MatchWardStats[] }) {
             />
           )}
 
-          <polyline points={teamPoints.map((p) => p.join(",")).join(" ")} fill="none" stroke="var(--chart-gold)" strokeWidth="2" />
+          <polyline points={teamPoints.map((p) => p.join(",")).join(" ")} fill="none" stroke="var(--chart-violet)" strokeWidth="2" />
           <polyline points={playerPoints.map((p) => p.join(",")).join(" ")} fill="none" stroke="var(--chart-pink)" strokeWidth="2.5" />
 
           {teamPoints.map(([x, y], i) => (
-            <circle key={i} cx={x} cy={y} r={i === hovered ? 4 : 2.5} fill="var(--chart-gold)" />
+            <circle key={i} cx={x} cy={y} r={i === hovered ? 4 : 2.5} fill="var(--chart-violet)" />
           ))}
           {playerPoints.map(([x, y], i) => (
             <circle key={i} cx={x} cy={y} r={i === hovered ? 5 : 3} fill="var(--chart-pink)" stroke="var(--background-alt)" strokeWidth={i === n - 1 ? 2 : 0} />
@@ -134,7 +134,7 @@ export function WardTrendChart({ matches }: { matches: MatchWardStats[] }) {
         >
           <div className="text-foreground font-medium">{timeAgo(activeGame.gameCreation)}</div>
           <div className="text-chart-pink">Toi : {activeGame.playerWards}</div>
-          <div className="text-chart-gold">Équipe : {activeGame.teamAvgOthers.toFixed(1)}</div>
+          <div className="text-chart-violet">Équipe : {activeGame.teamAvgOthers.toFixed(1)}</div>
         </div>
       </div>
 

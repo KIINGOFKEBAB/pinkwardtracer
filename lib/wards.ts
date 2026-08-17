@@ -41,6 +41,7 @@ export interface MatchWardStats {
   gameDuration: number;
   gameCreation: number;
   gameMode: string;
+  queueId: number;
   championName: string;
   playerWards: number;
   teamAvgOthers: number;
@@ -177,6 +178,7 @@ export function computeMatchStats(match: MatchDto, targetPuuid: string, seed: nu
     gameDuration: match.info.gameDuration,
     gameCreation: match.info.gameCreation,
     gameMode: match.info.gameMode,
+    queueId: match.info.queueId,
     championName: target.championName,
     playerWards,
     teamAvgOthers,

@@ -22,7 +22,7 @@ export function ProfileSummary({
           <p className="text-sm text-muted">
             {account.gameName}#{account.tagLine}
           </p>
-          <h2 className="font-display text-2xl sm:text-3xl text-gold-bright text-shadow-pink">
+          <h2 className="font-display text-2xl sm:text-3xl text-violet-bright text-shadow-pink">
             {profile.badge.title}
           </h2>
           <p className="text-sm text-foreground/80 mt-1 max-w-xl">{profile.badge.description}</p>

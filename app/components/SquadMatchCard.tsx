@@ -6,6 +6,7 @@ import { formatDuration, timeAgo } from "@/lib/format";
 import { WardIcon } from "./WardIcon";
 import { WardTimeline } from "./WardTimeline";
 import { Scoreboard } from "./Scoreboard";
+import { QueueBadge } from "./QueueBadge";
 
 export function SquadMatchCard({
   match,
@@ -37,15 +38,15 @@ export function SquadMatchCard({
           >
             {match.win ? "Victoire" : "Défaite"}
           </span>
+          <QueueBadge queueId={match.queueId} gameMode={match.gameMode} />
           <span className="text-sm text-muted">· {formatDuration(match.gameDuration)}</span>
-          <span className="text-sm text-muted">· {match.gameMode}</span>
         </div>
         <span className="text-xs text-muted">{timeAgo(match.gameCreation)}</span>
       </div>
 
       <div className="flex items-center gap-2 mb-3 text-sm text-muted">
         <WardIcon className="w-5 h-5" glow={false} />
-        <span className="text-gold-bright font-display text-base">{match.teamTotalWards}</span>
+        <span className="text-violet-bright font-display text-base">{match.teamTotalWards}</span>
         pink wards à 5 · <span className="text-foreground">{match.teamTotalVisionScore}</span>{" "}
         score de vision cumulé
       </div>
@@ -65,7 +66,7 @@ export function SquadMatchCard({
             <div className="flex-1 h-2.5 rounded-full bg-background-alt overflow-hidden">
               <div
                 className={`h-full rounded-full ${
-                  p.isBestWarder ? "bg-pink" : p.isWorstWarder ? "bg-rose-500/40" : "bg-gold/50"
+                  p.isBestWarder ? "bg-pink" : p.isWorstWarder ? "bg-rose-500/40" : "bg-violet/50"
                 }`}
                 style={{ width: `${Math.max(4, (p.controlWardsBought / maxWards) * 100)}%` }}
               />

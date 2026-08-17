@@ -94,8 +94,20 @@ homepage liste les dernières entrées via `getRecentProfileSearches()`/
 - Riot n'expose aucun classement/leaderboard de stats custom (comme les pink wards) — le
   classement du site est donc "maison" (SQLite local alimenté par l'usage réel), pas un
   vrai classement mondial. Voir `app/classement/page.tsx` pour le disclaimer affiché.
-- Par défaut on analyse les 10 dernières games classées solo/duo (queue 420), avec fallback
-  sur les games normales si aucune game classée n'est trouvée.
+- On analyse les 10 dernières games du joueur **sans filtre de queue** (`getRecentMatchIds`,
+  pas de paramètre `queue=`) — ranked solo/duo, ranked flex, normales, ARAM, tout y passe.
+  Chaque game affiche un badge de queue (`lib/queues.ts`, `QueueBadge`) pour distinguer
+  visuellement solo/duo (rose) de flex (violet) du reste (neutre). Avant, seules les games
+  classées solo/duo (queue 420) étaient prises en compte par défaut.
+- **Les parties personnalisées (custom games) n'apparaissent quasiment jamais** dans
+  `/lol/match/v5/matches/by-puuid/{puuid}/ids`, même sans filtre de queue. Vérifié sur un
+  compte réel : aucune sur ses 100 dernières games, malgré des parties perso jouées
+  récemment d'après l'utilisateur. C'est une limitation connue et documentée par la
+  communauté de l'API Riot (contrairement aux games matchmaking classées/normales/ARAM, les
+  lobbies custom classiques sont indexés de façon peu fiable côté serveur Riot ; seules les
+  games créées via l'API Tournament sont garanties d'être indexées correctement). Rien à
+  changer côté code ici — ce n'est pas un bug de filtrage, l'API ne les renvoie
+  simplement pas de façon fiable.
 - Une recherche complète = ~22 requêtes Riot (1 compte + 1 liste + 10 matchs + 1 elo + 1
   version ddragon), dans les clous d'une clé de dev perso (20 req/s, 100 req/2min — confirmé
   sur le dashboard developer.riotgames.com). Le détail par game (scoreboard + timeline) est

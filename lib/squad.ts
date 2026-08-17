@@ -37,6 +37,7 @@ export interface SquadMatchStats {
   gameDuration: number;
   gameCreation: number;
   gameMode: string;
+  queueId: number;
   teamTotalWards: number;
   teamTotalVisionScore: number;
   players: SquadPlayerMatchStat[];
@@ -154,6 +155,7 @@ export async function lookupSquad(
       gameDuration: match.info.gameDuration,
       gameCreation: match.info.gameCreation,
       gameMode: match.info.gameMode,
+      queueId: match.info.queueId,
       teamTotalWards: playersStats.reduce((sum, p) => sum + p.controlWardsBought, 0),
       teamTotalVisionScore: playersStats.reduce((sum, p) => sum + p.visionScore, 0),
       players: playersStats,

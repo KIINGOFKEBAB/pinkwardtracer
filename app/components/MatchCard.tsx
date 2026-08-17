@@ -6,6 +6,7 @@ import { formatDuration, timeAgo } from "@/lib/format";
 import { WardIcon } from "./WardIcon";
 import { WardTimeline } from "./WardTimeline";
 import { Scoreboard } from "./Scoreboard";
+import { QueueBadge } from "./QueueBadge";
 
 export function MatchCard({
   match,
@@ -39,6 +40,7 @@ export function MatchCard({
           >
             {match.win ? "Victoire" : "Défaite"}
           </span>
+          <QueueBadge queueId={match.queueId} gameMode={match.gameMode} />
           <span className="text-sm text-muted">{match.championName}</span>
           <span className="text-sm text-muted">· {formatDuration(match.gameDuration)}</span>
         </div>
@@ -47,7 +49,7 @@ export function MatchCard({
 
       <div className="flex items-center gap-2 mb-3">
         <WardIcon className="w-6 h-6" glow={false} />
-        <span className="font-display text-lg text-gold-bright">{match.playerWards}</span>
+        <span className="font-display text-lg text-violet-bright">{match.playerWards}</span>
         <span className="text-sm text-muted">
           pink ward{match.playerWards !== 1 ? "s" : ""} achetée{match.playerWards !== 1 ? "s" : ""} ·
           rang {match.teamRank}/{match.teamSize} dans l&apos;équipe
@@ -68,7 +70,7 @@ export function MatchCard({
             </span>
             <div className="flex-1 h-2.5 rounded-full bg-background-alt overflow-hidden">
               <div
-                className={`h-full rounded-full ${t.isSearchedPlayer ? "bg-pink" : "bg-gold/50"}`}
+                className={`h-full rounded-full ${t.isSearchedPlayer ? "bg-pink" : "bg-violet/50"}`}
                 style={{ width: `${Math.max(4, (t.wards / maxWards) * 100)}%` }}
               />
             </div>

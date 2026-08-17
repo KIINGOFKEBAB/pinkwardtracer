@@ -53,7 +53,7 @@ export function LeaderboardPosition({
               </Link>
               <div className="flex-1 h-2 rounded-full bg-background-alt overflow-hidden">
                 <div
-                  className={`h-full rounded-full ${isMe ? "bg-chart-pink" : "bg-chart-gold"}`}
+                  className={`h-full rounded-full ${isMe ? "bg-chart-pink" : "bg-chart-violet"}`}
                   style={{ width: `${Math.max(4, (p.avgWards / maxWards) * 100)}%` }}
                 />
               </div>

@@ -19,7 +19,7 @@ export default function ClassementPage() {
     <main className="flex-1 flex flex-col items-center px-4 py-10 sm:py-16 gap-8">
       <header className="text-center max-w-2xl flex flex-col items-center gap-3">
         <WardIcon className="w-14 h-14" />
-        <h1 className="font-display text-3xl sm:text-4xl font-bold text-transparent bg-clip-text bg-gradient-to-br from-pink-soft via-pink to-gold-bright text-shadow-pink">
+        <h1 className="font-display text-3xl sm:text-4xl font-bold text-transparent bg-clip-text bg-gradient-to-br from-pink-soft via-pink to-violet-bright text-shadow-pink">
           Classement Pink Ward
         </h1>
         <p className="text-muted text-sm">
@@ -68,7 +68,7 @@ export default function ClassementPage() {
                     </Link>
                     <span className="text-muted text-xs ml-1.5 uppercase">{p.platform}</span>
                   </td>
-                  <td className="py-2.5 px-3 text-gold-bright">{p.badgeTitle}</td>
+                  <td className="py-2.5 px-3 text-violet-bright">{p.badgeTitle}</td>
                   <td className="py-2.5 px-3">
                     {p.soloTier && p.soloRank && p.soloLP !== null ? (
                       <span style={{ color: tierColor(p.soloTier) }}>
