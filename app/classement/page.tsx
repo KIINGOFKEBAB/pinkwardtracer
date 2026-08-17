@@ -11,9 +11,8 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic";
 
-export default function ClassementPage() {
-  const players = getLeaderboard(50);
-  const totalPlayers = getPlayerCount();
+export default async function ClassementPage() {
+  const [players, totalPlayers] = await Promise.all([getLeaderboard(50), getPlayerCount()]);
 
   return (
     <main className="flex-1 flex flex-col items-center px-4 py-10 sm:py-16 gap-8">

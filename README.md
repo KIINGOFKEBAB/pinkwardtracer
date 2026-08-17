@@ -51,8 +51,9 @@ et choisis la bonne région.
 - `lib/ddragon.ts` — helpers pour les assets Data Dragon (icônes de champion/item/sort,
   version courante mise en cache).
 - `lib/elo.ts` — libellés et couleurs de tier (Fer → Challenger).
-- `lib/db.ts` — petite base SQLite locale (module natif `node:sqlite` de Node, aucune
-  dépendance externe) qui alimente le classement maison.
+- `lib/db.ts` — cache + classement, via `@libsql/client`. En local, retombe automatiquement
+  sur un fichier SQLite (`data/leaderboard.db`) sans config. En prod, pointe vers une base
+  Turso hébergée via `TURSO_DATABASE_URL`/`TURSO_AUTH_TOKEN` (voir section Déploiement).
 - `lib/lookup.ts` — orchestre les appels Riot (compte, matchs, elo) et calcule les stats ;
   appelé directement côté serveur, pas via une API HTTP.
 - `app/profil/[platform]/[gameName]/[tagLine]/page.tsx` — page dédiée par profil (server
@@ -83,6 +84,53 @@ donc remplacé l'idée de carte par une **chronologie d'achat** (à quelle minut
 ward a été achetée), construite à partir des events `ITEM_PURCHASED`, qui eux ont bien un
 timestamp fiable.
 
+## Déploiement (Vercel + Turso)
+
+Le site tourne en local avec un simple fichier SQLite (zéro config). Pour le déployer sur
+Vercel, la base doit être hébergée ailleurs (le filesystem des fonctions serverless n'est
+pas persistant) — [Turso](https://turso.tech) offre un tier gratuit compatible SQLite/libSQL
+qui marche avec exactement le même code (`lib/db.ts` bascule automatiquement dès que
+`TURSO_DATABASE_URL` est définie).
+
+### 1. Créer la base Turso
+
+1. Crée un compte sur [turso.tech](https://turso.tech) (gratuit).
+2. Installe la CLI Turso et connecte-toi :
+   ```bash
+   curl -sSfL https://get.tur.so/install.sh | bash
+   turso auth login
+   ```
+3. Crée la base et récupère les identifiants :
+   ```bash
+   turso db create pinkward-tracer
+   turso db show pinkward-tracer --url
+   turso db tokens create pinkward-tracer
+   ```
+   Garde l'URL (`libsql://...`) et le token affichés — ce sont `TURSO_DATABASE_URL` et
+   `TURSO_AUTH_TOKEN`.
+
+### 2. Pousser le repo sur GitHub
+
+```bash
+gh repo create pinkward-tracer --private --source=. --push
+```
+(ou crée un repo vide sur github.com et fais `git remote add origin <url>` + `git push -u origin master`).
+
+### 3. Déployer sur Vercel
+
+1. Va sur [vercel.com/new](https://vercel.com/new), connecte ton compte GitHub, importe le repo.
+   Next.js est détecté automatiquement, pas de config de build nécessaire.
+2. Avant le premier déploiement (ou dans Project Settings → Environment Variables ensuite),
+   ajoute :
+   - `RIOT_API_KEY`
+   - `TURSO_DATABASE_URL`
+   - `TURSO_AUTH_TOKEN`
+3. Déploie. Le plan Hobby (gratuit) suffit largement pour un usage perso/entre amis.
+
+⚠️ **La clé Riot expire toutes les 24h.** Sur un site public, il faudra la régénérer sur
+developer.riotgames.com et la remettre à jour dans les env vars Vercel régulièrement (ou
+faire une demande de clé de prod permanente auprès de Riot).
+
 ## Limites connues
 
 - Rate limit de la clé de dev Riot : 20 req/s et 100 req/2min. Une recherche complète
@@ -96,8 +144,8 @@ timestamp fiable.
   si une région ne fonctionne pas.
 - Le classement (`/classement`) n'est **pas un vrai classement mondial** — Riot n'expose
   aucune API de ce genre. C'est juste la liste des joueurs déjà recherchés sur cette
-  instance du site, stockée dans `data/leaderboard.db` (fichier local, non versionné). Un
-  joueur doit avoir au moins 3 games analysées pour y apparaître.
+  instance du site (fichier SQLite local en dev, base Turso en prod). Un joueur doit avoir
+  au moins 3 games analysées pour y apparaître.
 - Les icônes de champion/item/sort viennent de Data Dragon (CDN officiel Riot, utilisation
   prévue pour les fan sites). Quelques champions ont un id Data Dragon différent de leur nom
   API (ex: Wukong → MonkeyKing) — la liste des cas connus est dans `lib/ddragon.ts`; si une
@@ -111,5 +159,5 @@ timestamp fiable.
 
 ## Stack
 
-Next.js (App Router) + TypeScript + Tailwind CSS v4 + `node:sqlite` (module natif Node,
-pas de dépendance de base de données externe).
+Next.js (App Router) + TypeScript + Tailwind CSS v4 + `@libsql/client` (SQLite en local,
+Turso en prod, même code des deux côtés). Déployé sur Vercel.

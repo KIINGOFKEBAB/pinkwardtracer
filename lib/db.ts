@@ -1,60 +1,84 @@
-import { DatabaseSync } from "node:sqlite";
+import { createClient, type Client } from "@libsql/client";
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 
 const DATA_DIR = join(process.cwd(), "data");
-const DB_PATH = join(DATA_DIR, "leaderboard.db");
+const LOCAL_DB_PATH = join(DATA_DIR, "leaderboard.db");
 
 declare global {
-  var __pinkwardDb: DatabaseSync | undefined;
+  var __pinkwardDb: Client | undefined;
+  var __pinkwardSchemaReady: Promise<void> | undefined;
 }
 
-function getDb(): DatabaseSync {
+function getClient(): Client {
   if (globalThis.__pinkwardDb) return globalThis.__pinkwardDb;
 
-  if (!existsSync(DATA_DIR)) mkdirSync(DATA_DIR, { recursive: true });
-  const db = new DatabaseSync(DB_PATH);
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS players (
-      puuid TEXT PRIMARY KEY,
-      game_name TEXT NOT NULL,
-      tag_line TEXT NOT NULL,
-      platform TEXT NOT NULL,
-      avg_wards REAL NOT NULL,
-      games_analyzed INTEGER NOT NULL,
-      best_game_wards INTEGER NOT NULL,
-      times_top_buyer INTEGER NOT NULL,
-      times_zero_wards INTEGER NOT NULL,
-      badge_title TEXT NOT NULL,
-      solo_tier TEXT,
-      solo_rank TEXT,
-      solo_lp INTEGER,
-      solo_wins INTEGER,
-      solo_losses INTEGER,
-      updated_at INTEGER NOT NULL
-    )
-  `);
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS profile_cache (
-      cache_key TEXT PRIMARY KEY,
-      platform TEXT NOT NULL,
-      game_name TEXT NOT NULL,
-      tag_line TEXT NOT NULL,
-      payload TEXT NOT NULL,
-      fetched_at INTEGER NOT NULL
-    )
-  `);
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS squad_cache (
-      cache_key TEXT PRIMARY KEY,
-      platform TEXT NOT NULL,
-      player_labels TEXT NOT NULL,
-      payload TEXT NOT NULL,
-      fetched_at INTEGER NOT NULL
-    )
-  `);
-  globalThis.__pinkwardDb = db;
-  return db;
+  const url = process.env.TURSO_DATABASE_URL;
+  const authToken = process.env.TURSO_AUTH_TOKEN;
+
+  const client = url
+    ? createClient({ url, authToken })
+    : (() => {
+        // No TURSO_DATABASE_URL set: fall back to a local SQLite file via the
+        // same libsql client, so local dev needs zero cloud account/config.
+        if (!existsSync(DATA_DIR)) mkdirSync(DATA_DIR, { recursive: true });
+        return createClient({ url: `file:${LOCAL_DB_PATH}` });
+      })();
+
+  globalThis.__pinkwardDb = client;
+  return client;
+}
+
+async function ensureSchema(client: Client): Promise<void> {
+  if (!globalThis.__pinkwardSchemaReady) {
+    globalThis.__pinkwardSchemaReady = client
+      .batch(
+        [
+          `CREATE TABLE IF NOT EXISTS players (
+            puuid TEXT PRIMARY KEY,
+            game_name TEXT NOT NULL,
+            tag_line TEXT NOT NULL,
+            platform TEXT NOT NULL,
+            avg_wards REAL NOT NULL,
+            games_analyzed INTEGER NOT NULL,
+            best_game_wards INTEGER NOT NULL,
+            times_top_buyer INTEGER NOT NULL,
+            times_zero_wards INTEGER NOT NULL,
+            badge_title TEXT NOT NULL,
+            solo_tier TEXT,
+            solo_rank TEXT,
+            solo_lp INTEGER,
+            solo_wins INTEGER,
+            solo_losses INTEGER,
+            updated_at INTEGER NOT NULL
+          )`,
+          `CREATE TABLE IF NOT EXISTS profile_cache (
+            cache_key TEXT PRIMARY KEY,
+            platform TEXT NOT NULL,
+            game_name TEXT NOT NULL,
+            tag_line TEXT NOT NULL,
+            payload TEXT NOT NULL,
+            fetched_at INTEGER NOT NULL
+          )`,
+          `CREATE TABLE IF NOT EXISTS squad_cache (
+            cache_key TEXT PRIMARY KEY,
+            platform TEXT NOT NULL,
+            player_labels TEXT NOT NULL,
+            payload TEXT NOT NULL,
+            fetched_at INTEGER NOT NULL
+          )`,
+        ],
+        "write"
+      )
+      .then(() => undefined);
+  }
+  return globalThis.__pinkwardSchemaReady;
+}
+
+async function getDb(): Promise<Client> {
+  const client = getClient();
+  await ensureSchema(client);
+  return client;
 }
 
 export interface PlayerRecord {
@@ -75,10 +99,10 @@ export interface PlayerRecord {
   soloLosses: number | null;
 }
 
-export function upsertPlayer(record: PlayerRecord): void {
-  const db = getDb();
-  db.prepare(
-    `INSERT INTO players (
+export async function upsertPlayer(record: PlayerRecord): Promise<void> {
+  const db = await getDb();
+  await db.execute({
+    sql: `INSERT INTO players (
       puuid, game_name, tag_line, platform, avg_wards, games_analyzed,
       best_game_wards, times_top_buyer, times_zero_wards, badge_title,
       solo_tier, solo_rank, solo_lp, solo_wins, solo_losses, updated_at
@@ -98,25 +122,26 @@ export function upsertPlayer(record: PlayerRecord): void {
       solo_lp = excluded.solo_lp,
       solo_wins = excluded.solo_wins,
       solo_losses = excluded.solo_losses,
-      updated_at = excluded.updated_at`
-  ).run(
-    record.puuid,
-    record.gameName,
-    record.tagLine,
-    record.platform,
-    record.avgWards,
-    record.gamesAnalyzed,
-    record.bestGameWards,
-    record.timesTopBuyer,
-    record.timesZeroWards,
-    record.badgeTitle,
-    record.soloTier,
-    record.soloRank,
-    record.soloLP,
-    record.soloWins,
-    record.soloLosses,
-    Date.now()
-  );
+      updated_at = excluded.updated_at`,
+    args: [
+      record.puuid,
+      record.gameName,
+      record.tagLine,
+      record.platform,
+      record.avgWards,
+      record.gamesAnalyzed,
+      record.bestGameWards,
+      record.timesTopBuyer,
+      record.timesZeroWards,
+      record.badgeTitle,
+      record.soloTier,
+      record.soloRank,
+      record.soloLP,
+      record.soloWins,
+      record.soloLosses,
+      Date.now(),
+    ],
+  });
 }
 
 export interface LeaderboardRow extends PlayerRecord {
@@ -144,21 +169,19 @@ function mapRow(r: Record<string, unknown>): LeaderboardRow {
   };
 }
 
-export function getLeaderboard(limit = 50): LeaderboardRow[] {
-  const db = getDb();
-  const rows = db
-    .prepare(
-      `SELECT * FROM players WHERE games_analyzed >= 3 ORDER BY avg_wards DESC, games_analyzed DESC LIMIT ?`
-    )
-    .all(limit) as Record<string, unknown>[];
-
-  return rows.map(mapRow);
+export async function getLeaderboard(limit = 50): Promise<LeaderboardRow[]> {
+  const db = await getDb();
+  const result = await db.execute({
+    sql: `SELECT * FROM players WHERE games_analyzed >= 3 ORDER BY avg_wards DESC, games_analyzed DESC LIMIT ?`,
+    args: [limit],
+  });
+  return result.rows.map((r) => mapRow(r as unknown as Record<string, unknown>));
 }
 
-export function getPlayerCount(): number {
-  const db = getDb();
-  const row = db.prepare(`SELECT COUNT(*) as count FROM players`).get() as { count: number };
-  return row.count;
+export async function getPlayerCount(): Promise<number> {
+  const db = await getDb();
+  const result = await db.execute(`SELECT COUNT(*) as count FROM players`);
+  return Number(result.rows[0].count);
 }
 
 export interface RankedPlayer extends LeaderboardRow {
@@ -172,13 +195,16 @@ export interface PlayerRankInfo {
 }
 
 /** Position d'un joueur dans le classement maison, avec ses voisins immédiats (2 au-dessus, 2 en-dessous). */
-export function getPlayerRank(puuid: string): PlayerRankInfo | null {
-  const db = getDb();
-  const rows = db
-    .prepare(`SELECT * FROM players WHERE games_analyzed >= 3 ORDER BY avg_wards DESC, games_analyzed DESC`)
-    .all() as Record<string, unknown>[];
+export async function getPlayerRank(puuid: string): Promise<PlayerRankInfo | null> {
+  const db = await getDb();
+  const result = await db.execute(
+    `SELECT * FROM players WHERE games_analyzed >= 3 ORDER BY avg_wards DESC, games_analyzed DESC`
+  );
 
-  const ranked: RankedPlayer[] = rows.map((r, i) => ({ ...mapRow(r), rank: i + 1 }));
+  const ranked: RankedPlayer[] = result.rows.map((r, i) => ({
+    ...mapRow(r as unknown as Record<string, unknown>),
+    rank: i + 1,
+  }));
   const idx = ranked.findIndex((r) => r.puuid === puuid);
   if (idx === -1) return null;
 
@@ -195,34 +221,40 @@ export interface CacheEntry<T> {
   fetchedAt: number;
 }
 
-export function getProfileCache<T>(cacheKey: string): CacheEntry<T> | null {
-  const db = getDb();
-  const row = db.prepare(`SELECT payload, fetched_at FROM profile_cache WHERE cache_key = ?`).get(cacheKey) as
-    | { payload: string; fetched_at: number }
-    | undefined;
+export async function getProfileCache<T>(cacheKey: string): Promise<CacheEntry<T> | null> {
+  const db = await getDb();
+  const result = await db.execute({
+    sql: `SELECT payload, fetched_at FROM profile_cache WHERE cache_key = ?`,
+    args: [cacheKey],
+  });
+  const row = result.rows[0];
   if (!row) return null;
-  return { payload: JSON.parse(row.payload) as T, fetchedAt: row.fetched_at };
+  return { payload: JSON.parse(row.payload as string) as T, fetchedAt: Number(row.fetched_at) };
 }
 
-export function setProfileCache<T>(
+export async function setProfileCache<T>(
   cacheKey: string,
   platform: string,
   gameName: string,
   tagLine: string,
   payload: T
-): void {
-  const db = getDb();
-  db.prepare(
-    `INSERT INTO profile_cache (cache_key, platform, game_name, tag_line, payload, fetched_at)
+): Promise<void> {
+  const db = await getDb();
+  await db.execute({
+    sql: `INSERT INTO profile_cache (cache_key, platform, game_name, tag_line, payload, fetched_at)
      VALUES (?, ?, ?, ?, ?, ?)
      ON CONFLICT(cache_key) DO UPDATE SET
        platform = excluded.platform,
        game_name = excluded.game_name,
        tag_line = excluded.tag_line,
        payload = excluded.payload,
-       fetched_at = excluded.fetched_at`
-  ).run(cacheKey, platform, gameName, tagLine, JSON.stringify(payload), Date.now());
-  db.prepare(`DELETE FROM profile_cache WHERE fetched_at < ?`).run(Date.now() - CACHE_MAX_AGE_MS);
+       fetched_at = excluded.fetched_at`,
+    args: [cacheKey, platform, gameName, tagLine, JSON.stringify(payload), Date.now()],
+  });
+  await db.execute({
+    sql: `DELETE FROM profile_cache WHERE fetched_at < ?`,
+    args: [Date.now() - CACHE_MAX_AGE_MS],
+  });
 }
 
 export interface RecentProfileSearch {
@@ -232,45 +264,52 @@ export interface RecentProfileSearch {
   fetchedAt: number;
 }
 
-export function getRecentProfileSearches(limit = 8): RecentProfileSearch[] {
-  const db = getDb();
-  const rows = db
-    .prepare(`SELECT platform, game_name, tag_line, fetched_at FROM profile_cache ORDER BY fetched_at DESC LIMIT ?`)
-    .all(limit) as { platform: string; game_name: string; tag_line: string; fetched_at: number }[];
-  return rows.map((r) => ({
-    platform: r.platform,
-    gameName: r.game_name,
-    tagLine: r.tag_line,
-    fetchedAt: r.fetched_at,
+export async function getRecentProfileSearches(limit = 8): Promise<RecentProfileSearch[]> {
+  const db = await getDb();
+  const result = await db.execute({
+    sql: `SELECT platform, game_name, tag_line, fetched_at FROM profile_cache ORDER BY fetched_at DESC LIMIT ?`,
+    args: [limit],
+  });
+  return result.rows.map((r) => ({
+    platform: r.platform as string,
+    gameName: r.game_name as string,
+    tagLine: r.tag_line as string,
+    fetchedAt: Number(r.fetched_at),
   }));
 }
 
-export function getSquadCache<T>(cacheKey: string): CacheEntry<T> | null {
-  const db = getDb();
-  const row = db.prepare(`SELECT payload, fetched_at FROM squad_cache WHERE cache_key = ?`).get(cacheKey) as
-    | { payload: string; fetched_at: number }
-    | undefined;
+export async function getSquadCache<T>(cacheKey: string): Promise<CacheEntry<T> | null> {
+  const db = await getDb();
+  const result = await db.execute({
+    sql: `SELECT payload, fetched_at FROM squad_cache WHERE cache_key = ?`,
+    args: [cacheKey],
+  });
+  const row = result.rows[0];
   if (!row) return null;
-  return { payload: JSON.parse(row.payload) as T, fetchedAt: row.fetched_at };
+  return { payload: JSON.parse(row.payload as string) as T, fetchedAt: Number(row.fetched_at) };
 }
 
-export function setSquadCache<T>(
+export async function setSquadCache<T>(
   cacheKey: string,
   platform: string,
   playerLabels: string[],
   payload: T
-): void {
-  const db = getDb();
-  db.prepare(
-    `INSERT INTO squad_cache (cache_key, platform, player_labels, payload, fetched_at)
+): Promise<void> {
+  const db = await getDb();
+  await db.execute({
+    sql: `INSERT INTO squad_cache (cache_key, platform, player_labels, payload, fetched_at)
      VALUES (?, ?, ?, ?, ?)
      ON CONFLICT(cache_key) DO UPDATE SET
        platform = excluded.platform,
        player_labels = excluded.player_labels,
        payload = excluded.payload,
-       fetched_at = excluded.fetched_at`
-  ).run(cacheKey, platform, JSON.stringify(playerLabels), JSON.stringify(payload), Date.now());
-  db.prepare(`DELETE FROM squad_cache WHERE fetched_at < ?`).run(Date.now() - CACHE_MAX_AGE_MS);
+       fetched_at = excluded.fetched_at`,
+    args: [cacheKey, platform, JSON.stringify(playerLabels), JSON.stringify(payload), Date.now()],
+  });
+  await db.execute({
+    sql: `DELETE FROM squad_cache WHERE fetched_at < ?`,
+    args: [Date.now() - CACHE_MAX_AGE_MS],
+  });
 }
 
 export interface RecentSquadSearch {
@@ -279,14 +318,15 @@ export interface RecentSquadSearch {
   fetchedAt: number;
 }
 
-export function getRecentSquadSearches(limit = 5): RecentSquadSearch[] {
-  const db = getDb();
-  const rows = db
-    .prepare(`SELECT platform, player_labels, fetched_at FROM squad_cache ORDER BY fetched_at DESC LIMIT ?`)
-    .all(limit) as { platform: string; player_labels: string; fetched_at: number }[];
-  return rows.map((r) => ({
-    platform: r.platform,
-    playerLabels: JSON.parse(r.player_labels) as string[],
-    fetchedAt: r.fetched_at,
+export async function getRecentSquadSearches(limit = 5): Promise<RecentSquadSearch[]> {
+  const db = await getDb();
+  const result = await db.execute({
+    sql: `SELECT platform, player_labels, fetched_at FROM squad_cache ORDER BY fetched_at DESC LIMIT ?`,
+    args: [limit],
+  });
+  return result.rows.map((r) => ({
+    platform: r.platform as string,
+    playerLabels: JSON.parse(r.player_labels as string) as string[],
+    fetchedAt: Number(r.fetched_at),
   }));
 }

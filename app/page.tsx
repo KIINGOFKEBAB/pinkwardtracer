@@ -6,9 +6,11 @@ import { getRecentProfileSearches, getRecentSquadSearches } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
-export default function Home() {
-  const profiles = getRecentProfileSearches(6);
-  const squads = getRecentSquadSearches(4);
+export default async function Home() {
+  const [profiles, squads] = await Promise.all([
+    getRecentProfileSearches(6),
+    getRecentSquadSearches(4),
+  ]);
 
   return (
     <main className="flex-1 flex flex-col items-center px-4 py-10 sm:py-16 gap-10">

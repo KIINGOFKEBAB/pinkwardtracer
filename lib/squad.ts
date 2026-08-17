@@ -233,7 +233,7 @@ export async function getSquadProfile(
   forceRefresh = false
 ): Promise<CachedSquadResult> {
   const key = squadCacheKey(platform, players);
-  const cached = getSquadCache<SquadResult>(key);
+  const cached = await getSquadCache<SquadResult>(key);
 
   if (!forceRefresh && cached && Date.now() - cached.fetchedAt < SQUAD_CACHE_TTL_MS) {
     return { ...cached.payload, cachedAt: cached.fetchedAt, fromCache: true };
@@ -242,7 +242,7 @@ export async function getSquadProfile(
   try {
     const result = await lookupSquad(platform, players);
     const labels = result.accounts.map((a) => `${a.gameName}#${a.tagLine}`);
-    setSquadCache(key, platform, labels, result);
+    await setSquadCache(key, platform, labels, result);
     return { ...result, cachedAt: Date.now(), fromCache: false };
   } catch (err) {
     if (cached) {

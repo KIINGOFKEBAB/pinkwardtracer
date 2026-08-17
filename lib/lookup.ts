@@ -47,7 +47,7 @@ export async function lookupPlayer(
   const profile = computeProfileStats(matchStats);
   const soloRank = leagueEntries.find((e) => e.queueType === "RANKED_SOLO_5x5") ?? null;
 
-  upsertPlayer({
+  await upsertPlayer({
     puuid: account.puuid,
     gameName: account.gameName,
     tagLine: account.tagLine,
@@ -93,7 +93,7 @@ export async function getPlayerProfile(
   forceRefresh = false
 ): Promise<CachedLookupResult> {
   const key = profileCacheKey(platform, gameName, tagLine);
-  const cached = getProfileCache<LookupResult>(key);
+  const cached = await getProfileCache<LookupResult>(key);
 
   if (!forceRefresh && cached && Date.now() - cached.fetchedAt < PROFILE_CACHE_TTL_MS) {
     return { ...cached.payload, cachedAt: cached.fetchedAt, fromCache: true };
@@ -101,7 +101,7 @@ export async function getPlayerProfile(
 
   try {
     const result = await lookupPlayer(gameName, tagLine, platform);
-    setProfileCache(key, platform, result.account.gameName, result.account.tagLine, result);
+    await setProfileCache(key, platform, result.account.gameName, result.account.tagLine, result);
     return { ...result, cachedAt: Date.now(), fromCache: false };
   } catch (err) {
     if (cached) {

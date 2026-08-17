@@ -11,8 +11,8 @@ ward en jeu (glow magenta, fond violet-nuit, accents dorés).
 
 ## Stack
 
-Next.js 16 (App Router, Turbopack) + TypeScript + Tailwind CSS v4 + `node:sqlite` (module
-natif de Node, pas de dépendance DB externe).
+Next.js 16 (App Router, Turbopack) + TypeScript + Tailwind CSS v4 + `@libsql/client`
+(SQLite via libSQL — fichier local en dev, base Turso hébergée en prod, même code).
 
 ## Architecture
 
@@ -28,10 +28,13 @@ natif de Node, pas de dépendance DB externe).
   d'icônes champion/item/sort d'invocateur, table d'overrides pour les champions dont le
   nom API diverge de l'id Data Dragon (ex: Wukong → MonkeyKing), noms d'arbres de runes.
 - `lib/elo.ts` — libellés français et couleurs par tier (Fer → Challenger).
-- `lib/db.ts` — DB SQLite locale (`node:sqlite`, fichier `data/leaderboard.db`, non
-  versionné). Table `players` = classement maison (upsert à chaque recherche solo réelle,
-  pas depuis le cache). Tables `profile_cache`/`squad_cache` = cache de résultats complets
-  (voir plus bas), qui doublent aussi comme historique de recherche.
+- `lib/db.ts` — DB via `@libsql/client`, toutes les fonctions sont **async**. Sans
+  `TURSO_DATABASE_URL`, se rabat sur un fichier SQLite local (`data/leaderboard.db`, non
+  versionné) — donc zéro config nécessaire en dev. En prod (Vercel), `TURSO_DATABASE_URL` +
+  `TURSO_AUTH_TOKEN` pointent vers une base Turso hébergée (le filesystem serverless n'est
+  pas persistant). Table `players` = classement maison (upsert à chaque recherche solo
+  réelle, pas depuis le cache). Tables `profile_cache`/`squad_cache` = cache de résultats
+  complets (voir plus bas), qui doublent aussi comme historique de recherche.
 - `lib/format.ts` — formatage partagé (durée de game, "il y a X jours", fraîcheur en
   minutes/heures pour le cache).
 - `lib/lookup.ts` — `lookupPlayer()` fait toujours un fetch Riot complet + upsert dans la
@@ -137,21 +140,41 @@ Node est donc installé nativement via `nvm` (`~/.nvm`), avec `nvm use default -
 ajouté à la fin de `~/.bashrc` pour que `node`/`npm` pointent automatiquement vers la
 version nvm dans un nouveau terminal, plutôt que vers le node Windows.
 
-`@types/node` est aligné sur `^24` (au lieu du `^20` par défaut du template) spécifiquement
-pour avoir les types de `node:sqlite`, absents avant `@types/node@22`.
+`@types/node` est aligné sur `^24` (au lieu du `^20` par défaut du template) pour matcher
+la version de Node réellement utilisée. À l'origine bumpé pour les types de `node:sqlite`
+(absents avant `@types/node@22`) ; ce module n'est plus utilisé (remplacé par
+`@libsql/client`, voir plus haut), mais le bump reste pertinent.
 
 Pour les captures d'écran (Playwright), Chromium a besoin de `libnspr4`/`libnss3`/
 `libasound2` qui ne sont pas installés et qu'on ne peut pas `apt install` sans sudo. On les
 récupère avec `apt-get download` (fonctionne sans root) puis on les extrait avec
 `dpkg-deb -x` dans un dossier local, et on pointe `LD_LIBRARY_PATH` dessus.
 
+## Déploiement (Vercel + Turso)
+
+- Cible de déploiement : Vercel (plan Hobby gratuit, suffisant tant que le site reste un
+  usage perso/non-commercial). Le repo n'a pas de remote GitHub configuré — à faire avant
+  de connecter un projet Vercel (import GitHub) ou déployer via la CLI `vercel`.
+- Variables d'env à configurer côté Vercel (Project Settings → Environment Variables) :
+  `RIOT_API_KEY`, `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` (voir `.env.local.example` pour
+  le détail). Sans les deux variables Turso, `lib/db.ts` retombe sur un fichier SQLite
+  local — **ça ne marche pas en prod sur Vercel** (pas de disque persistant entre les
+  invocations serverless), donc ces deux-là sont obligatoires en prod, pas juste en dev.
+- ⚠️ **La clé Riot expire toutes les 24h.** Sur un déploiement public, ça veut dire
+  régénérer `RIOT_API_KEY` sur developer.riotgames.com et la remettre à jour dans Vercel
+  quasiment tous les jours pour que le site continue de fonctionner, sauf si une clé de
+  prod permanente est obtenue de Riot (demande manuelle, review par Riot). À anticiper
+  avant d'annoncer le site à d'autres personnes que soi.
+
 ## Conventions
 
 - Toute l'UI et les textes fun (quips, badges) sont en français, ton familier/second degré
   assumé — c'est le point du projet (la solitude du support qui achète les pink wards).
 - Palette et tokens du thème définis dans `app/globals.css` via `@theme inline`
-  (`--color-pink`, `--color-gold`, etc.) — réutiliser ces tokens plutôt que des couleurs
-  Tailwind par défaut pour rester cohérent avec la DA "pink ward".
+  (`--color-pink`, `--color-violet`, etc.) — réutiliser ces tokens plutôt que des couleurs
+  Tailwind par défaut pour rester cohérent avec la DA "pink ward". Thème modernisé (police
+  Space Grotesk, violet en couleur secondaire à la place du doré, glows adoucis) sur
+  demande — voir git log si besoin du "avant".
 - Icônes Data Dragon chargées en `<img>` brut (pas `next/image`) avec `onError` en fallback
   pour les ids de champion inconnus — pas besoin de configurer `remotePatterns`.
 - La clé Riot API perso expire toutes les 24h — voir `README.md` pour la régénérer.

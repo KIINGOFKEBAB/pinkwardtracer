@@ -46,11 +46,11 @@ export default async function ProfilPage({
 
   let error: string | null = null;
   let data: Awaited<ReturnType<typeof getPlayerProfile>> | null = null;
-  let rankInfo: ReturnType<typeof getPlayerRank> = null;
+  let rankInfo: Awaited<ReturnType<typeof getPlayerRank>> = null;
 
   try {
     data = await getPlayerProfile(gameName, tagLine, platform, forceRefresh);
-    rankInfo = getPlayerRank(data.account.puuid);
+    rankInfo = await getPlayerRank(data.account.puuid);
   } catch (err) {
     error = err instanceof RiotApiError ? err.message : "Une erreur inattendue est survenue.";
   }
